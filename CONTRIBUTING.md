@@ -15,9 +15,11 @@ Before submitting a bug report or proposing a new feature, please check the [exi
 * **Features**: When proposing a feature, explain the use case, why it would be beneficial to the project, and any proposed implementation details.
 
 ### 2. Contributing Code
-We enforce an **Issue First Policy** for code changes. If you plan to make a non-trivial code contribution, please:
-1. Open a new issue (or find an existing one) to discuss your proposed changes before starting development.
+We ask that non-trivial code contributions start with an issue. Before starting development, please:
+1. Open a new issue (or find an existing one) to discuss your proposed changes.
 2. Confirm the design direction with the core maintainers.
+
+Core maintainers may commit small changes directly to `main`; larger work goes through pull requests.
 
 ---
 
@@ -42,7 +44,7 @@ To submit your code changes, follow this workflow:
 
 ## Commit Message Style
 
-We enforce the **Conventional Commits** specification for all commit messages. This helps us generate clean changelogs and automate release processes.
+We use the **Conventional Commits** specification for commit messages. Release notes are generated from them.
 
 Each commit message must follow the structure:
 ```
@@ -69,7 +71,10 @@ This commit also includes:
 * `style`: Code formatting changes (e.g., `style: run ruff format`)
 * `refactor`: Code restructuring that neither fixes a bug nor adds a feature
 * `test`: Adding or correcting tests (e.g., `test(mif): add test coverage for learning rates`)
-* `chore`: Maintenance tasks, dependencies, or tool configurations (e.g., `chore: update github action python version`)
+* `build`: Packaging and dependency changes (e.g., `build: raise the JAX floor to 0.8.0`)
+* `ci`: CI workflow changes (e.g., `ci: run the GPU tests on pushes to main`)
+* `data`: Changes to bundled datasets (e.g., `data(measles): add unit coordinates`)
+* `chore`: Other maintenance tasks (e.g., `chore: bump version`)
 
 ---
 
@@ -86,7 +91,7 @@ Apply the full standard to:
 - Module docstrings (`"""..."""` at the top of each `.py` file)
 - Attribute annotations using PEP 257 inline docstrings
 
-Do **not** apply the full standard to underscore-prefixed (private) functions or methods. A minimal one-liner is sufficient for private helpers.
+There is no requirement to apply the full standard to underscore-prefixed (private) functions or methods. A minimal one-liner is sufficient for private helpers.
 
 ### Template
 

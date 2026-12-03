@@ -263,7 +263,10 @@ again. There is no tag to delete.
    ```
 2. **Start the release.** Go to **Actions → Release → Run workflow**, and type the version
    (`0.4.9`) to confirm. This is checked against `pyproject.toml`; it is a confirmation, not a
-   source of truth.
+   source of truth. Alternatively:
+   ```bash
+   gh workflow run release.yml -f version=0.4.9
+   ```
 3. **Approve.** Once the guard and the full test suite pass, the run pauses for manual approval.
    Click **Approve** to publish, or **Cancel** to abort with nothing created.
 

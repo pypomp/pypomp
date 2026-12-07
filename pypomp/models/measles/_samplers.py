@@ -8,7 +8,8 @@ splits and keeping the number of kernels per Euler step low.
 import jax.numpy as jnp
 import numpy as np
 
-from pypomp.random import binominv, gammainv, poissoninv
+from pypomp.random import binominv, poissoninv
+from pypomp.random.gamma import _gammainv_log_lambda
 
 GAMMA_ADJ = 3  # Same adjustment count as fast_gamma's default.
 N_GAMMA_UNIFORMS = 1 + GAMMA_ADJ
@@ -17,11 +18,17 @@ U_MAX = float(np.nextafter(np.float32(1.0), np.float32(0.0)))
 
 def gamma(u, alpha):
     """fast_gamma from ``N_GAMMA_UNIFORMS`` rows of uniforms ``u``."""
-    u = jnp.clip(u, 1e-7, 1.0 - 1e-7)
-    alpha = jnp.broadcast_to(alpha, u.shape[1:])
-    x = gammainv(u[0], alpha + GAMMA_ADJ)
-    idx = jnp.arange(GAMMA_ADJ - 1, -1, -1, dtype=u.dtype)[:, None]
-    return x * jnp.prod(jnp.power(u[1:], 1.0 / (alpha + idx)), axis=0)
+    dtype = u.dtype
+    eps = float(jnp.finfo(dtype).eps)
+    alpha = jnp.broadcast_to(jnp.asarray(alpha, dtype=dtype), u.shape[1:])
+    alpha_base = alpha + jnp.array(GAMMA_ADJ, dtype=dtype)
+    u_base = jnp.clip(u[0], eps, 1.0 - eps)
+    z = _gammainv_log_lambda(u_base, alpha_base, dtype)
+    # Stuart (1962) log-space boost folded into z before the single exp.
+    for j in range(GAMMA_ADJ):
+        u_j = jnp.minimum(u[j + 1], 1.0 - eps)
+        z = z + jnp.log1p(-u_j) / (alpha + jnp.array(j, dtype=dtype))
+    return alpha_base * jnp.exp(z)
 
 
 def poisson(u, lam):

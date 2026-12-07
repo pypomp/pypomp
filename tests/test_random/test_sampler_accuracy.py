@@ -3,7 +3,7 @@
 Marked heavy: each check draws large samples.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 import jax
 import jax.numpy as jnp
@@ -255,12 +255,17 @@ def test_fast_poisson_wasserstein(lam: float) -> None:
     _check_sampler("Poisson", samples, stats.poisson(lam), f"lam={lam}")
 
 
+@pytest.mark.parametrize("method", ["cuberoot", "temme"])
 @pytest.mark.parametrize("a", [0.5, 1.0, 2.0, 10.0, 100.0])
-def test_fast_gamma_wasserstein(a: float) -> None:
+def test_fast_gamma_wasserstein(
+    a: float, method: Literal["cuberoot", "temme"]
+) -> None:
     """fast_gamma matches the exact gamma, including the a < 1 regime."""
     key = jax.random.key(2026)
-    samples = ppr.fast_gamma(key, jnp.full((N_SAMPLES,), a, dtype=jnp.float32))
-    _check_sampler("Gamma", samples, stats.gamma(a), f"a={a}")
+    samples = ppr.fast_gamma(
+        key, jnp.full((N_SAMPLES,), a, dtype=jnp.float32), method=method
+    )
+    _check_sampler("Gamma", samples, stats.gamma(a), f"a={a}, method={method}")
 
 
 @pytest.mark.parametrize("n, p", [(10, 0.5), (100, 0.01), (100, 0.5), (1000, 0.9)])

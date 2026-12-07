@@ -1,15 +1,19 @@
 """
-JAX implementation of the single-precision inverse Gamma CDF approximation.
+JAX implementation of the inverse Gamma CDF approximation and Gamma sampler.
 
-The implementation uses the asymptotic inversion method described in Temme (1992).
+Provides a cube-root Cornish-Fisher sampler and the asymptotic incomplete-gamma
+inversion of Temme (1992), both paired with Stuart's (1962) log-space shape
+boosting.
 """
 
 from __future__ import annotations
 
+from typing import Literal
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+from jax import lax
 from jax._src import dtypes
 
 from ._branch import jit
@@ -18,21 +22,33 @@ from ._ndtri import ndtri
 from ._polyval import polyval
 
 
-@jit(static_argnames=["adjustment_size", "dtype", "newton_steps"])
+@jit(static_argnames=["adjustment_size", "dtype", "newton_steps", "method"])
 def fast_gamma(
     key: jax.Array,
     alpha: jax.Array,
     dtype: np.dtype | None = None,
     adjustment_size: int = 3,
     newton_steps: int = 3,
+    method: Literal["cuberoot", "temme"] = "cuberoot",
 ) -> jax.Array:
-    """Sample Gamma random variates using a GPU-optimized inverse CDF algorithm.
+    """Sample Gamma random variates using a GPU-optimized loop-free algorithm.
 
-    Generates Gamma(alpha, 1)-distributed samples using an approximate
-    inverse CDF method based on Temme (1992) [1]_.  A multi-step adjustment
-    trick extends accuracy to ``alpha`` values less than 2.
-    Results are very close to exact but not guaranteed to be identical
-    to a reference sampler.
+    Generates Gamma(alpha, 1)-distributed samples by drawing a base variate at
+    boosted shape ``alpha + adjustment_size`` and applying Stuart's (1962) [2]_
+    shape-boosting identity in log-space:
+
+    .. math::
+        G_\\alpha = G_{\\alpha + k} \\exp\\!\\left(
+            -\\sum_{j=0}^{k-1} \\frac{E_j}{\\alpha + j}
+        \\right),
+
+    where :math:`E_j \\stackrel{\\text{i.i.d.}}{\\sim} \\mathrm{Exponential}(1)`.
+    With ``method="cuberoot"`` (default), the base draw uses a degree-(8, 3)
+    cube-root Cornish-Fisher polynomial evaluated on a standard normal, which
+    fuses into a single GPU kernel with the boosts.  With ``method="temme"``,
+    the base draw uses Temme's (1992) [1]_ log-space Newton inversion to match
+    :func:`gammainv`.  Results are very close to exact but not guaranteed to be
+    identical to a reference sampler.
 
     Parameters
     ----------
@@ -45,10 +61,16 @@ def fast_gamma(
         Floating-point output dtype.  Defaults to ``float64`` if
         ``jax_enable_x64=True``, otherwise ``float32``.
     adjustment_size : int, optional
-        Number of uniform adjustments to apply for small-``alpha``
-        accuracy.  Defaults to ``3``.
+        Number of Stuart (1962) shape-boosting terms to apply for
+        small-``alpha`` accuracy.  Defaults to ``3``.
     newton_steps : int, optional
-        Number of Newton-Raphson refinement steps.  Defaults to ``3``.
+        Number of log-space Newton-Raphson refinement steps when
+        ``method="temme"``.  Ignored for ``method="cuberoot"``.  Defaults to
+        ``3``.
+    method : {'cuberoot', 'temme'}, optional
+        Base quantile approximation for ``Gamma(alpha + adjustment_size, 1)``.
+        ``'cuberoot'`` (default) is faster on GPU; ``'temme'`` matches
+        :func:`gammainv`.
 
     Returns
     -------
@@ -76,7 +98,16 @@ def fast_gamma(
     .. [1] Temme, N. M. "Asymptotic Inversion of Incomplete Gamma
        Functions." *Mathematics of Computation* 58, no. 198 (1992):
        755–64. https://doi.org/10.2307/2153214.
+    .. [2] Stuart, A. "Gamma-Distributed Products of Independent Random
+       Variables." *Biometrika* 49, no. 3–4 (1962): 564–65.
+       https://doi.org/10.1093/biomet/49.3-4.564.
     """
+    if method not in ("cuberoot", "temme"):
+        raise ValueError(
+            f"method argument to `fast_gamma` must be 'cuberoot' or 'temme', "
+            f"got {method!r}"
+        )
+
     dtype = check_and_canonicalize_user_dtype(float if dtype is None else dtype)
     assert dtype is not None
 
@@ -88,30 +119,50 @@ def fast_gamma(
     dtype = _get_available_dtype(dtype)
     assert dtype is not None
 
-    shape = alpha.shape
     alpha_dtype = jnp.asarray(alpha, dtype=dtype)
+    shape = alpha_dtype.shape
+    zero = jnp.array(0.0, dtype=dtype)
+    one = jnp.array(1.0, dtype=dtype)
+    alpha_invalid = alpha_dtype <= zero
+    alpha_safe = jnp.where(alpha_invalid, one, alpha_dtype)
 
-    key_base, key_adj = jax.random.split(key)
+    if adjustment_size > 0:
+        key_base, key_adj = jax.random.split(key)
+        exp_adj = jax.random.exponential(
+            key_adj, (adjustment_size,) + shape, dtype=dtype
+        )
+        k = jnp.arange(adjustment_size, dtype=dtype).reshape(
+            (adjustment_size,) + (1,) * len(shape)
+        )
+        boost = -jnp.sum(exp_adj / (alpha_safe[None, ...] + k), axis=0)
+    else:
+        key_base = key
+        boost = None
 
-    # Apply the multi-step Gamma(alpha + adjustment_size) trick for better accuracy
-    alpha_base = alpha_dtype + jnp.full(shape, adjustment_size, dtype=dtype)
+    alpha_base = alpha_safe + jnp.array(adjustment_size, dtype=dtype)
 
-    u_base = jax.random.uniform(key_base, shape, dtype=dtype)
-    u_base = jnp.clip(u_base, 1e-7, 1.0 - 1e-7)
-    x = gammainv(u_base, alpha_base, dtype=dtype, newton_steps=newton_steps)
+    if method == "cuberoot":
+        x_norm = jax.random.normal(key_base, shape, dtype=dtype)
+        y = _cuberoot_quantile(x_norm, alpha_base, dtype)
+        x = alpha_base * (y * y * y)
+        if boost is not None:
+            x = x * jnp.exp(boost)
+    else:
+        # Clip at the uniform lattice spacing so only u == 0 is shifted away
+        # from the boundary without truncating float64 tails.
+        eps = float(jnp.finfo(dtype).eps)
+        u_base = jnp.clip(
+            jax.random.uniform(key_base, shape, dtype=dtype), eps, 1.0 - eps
+        )
+        z = _gammainv_log_lambda(
+            u_base, alpha_base, dtype=dtype, newton_steps=newton_steps
+        )
+        if boost is not None:
+            z = z + boost
+        x = alpha_base * jnp.exp(z)
 
-    u_adj = jax.random.uniform(key_adj, (adjustment_size,) + shape, dtype=dtype)
-    u_adj = jnp.clip(u_adj, 1e-7, 1.0 - 1e-7)
-
-    adjustment_indices = jnp.arange(adjustment_size - 1, -1, -1, dtype=dtype)
-
-    adjustment_indices = adjustment_indices.reshape(
-        (adjustment_size,) + (1,) * len(shape)
-    )
-    adjustment_powers = jnp.array(1.0, dtype=dtype) / (alpha_dtype + adjustment_indices)
-    adjustments = jnp.power(u_adj, adjustment_powers)
-
-    x = x * jnp.prod(adjustments, axis=0)
+    nan = jnp.array(jnp.nan, dtype=dtype)
+    x = jnp.where(alpha_invalid, nan, jnp.where(x < zero, zero, x))
 
     return x.astype(dtype)
 
@@ -199,22 +250,10 @@ def gammainv(
     alpha_invalid = alpha_float <= zero
     alpha_safe = jnp.where(alpha_invalid, one, alpha_float)
 
-    eta_0 = ndtri(u_float) / jnp.sqrt(alpha_safe)
-
-    eps = _compute_epsilon(eta_0, float_dtype)
-
-    correction = (
-        (eps[0] / alpha_safe)
-        + (eps[1] / alpha_safe**2)
-        + (eps[2] / alpha_safe**3)
-        + (eps[3] / alpha_safe**4)
+    z = _gammainv_log_lambda(
+        u_float, alpha_safe, dtype=float_dtype, newton_steps=newton_steps
     )
-
-    eta = eta_0 + correction
-
-    lam = _solve_lambda_from_eta(eta, float_dtype, newton_steps=newton_steps)
-
-    x = alpha_safe * lam
+    x = alpha_safe * jnp.exp(z)
 
     nan = jnp.array(jnp.nan, dtype=float_dtype)
     inf = jnp.array(jnp.inf, dtype=float_dtype)
@@ -232,6 +271,97 @@ def gammainv(
     return x.astype(dtype)
 
 
+# Degree-(8, 3) polynomial table for (Gamma(a, 1) / a)^(1/3) in t = x / sqrt(a)
+# and u = 1 / a, ordered highest power first in t (rows) and u (columns).
+# Exact leading asymptotics (1, 1/3, 0, -1/324 at u=0; -1/9 at t=0, u^1) are
+# constrained so accuracy improves monotonically as a -> inf.
+_CUBEROOT_COEFFS: tuple[tuple[float, float, float, float], ...] = (
+    (
+        -7.071945581027411e-06,
+        -1.2381584443223813e-05,
+        1.9104528615121015e-05,
+        -4.161490748371198e-06,
+    ),
+    (
+        2.4216722181661294e-05,
+        -5.991201989039037e-05,
+        1.8577507174727016e-05,
+        6.740932165893422e-06,
+    ),
+    (
+        0.0005803487824744535,
+        -0.0005004935292100271,
+        -7.378094337597533e-05,
+        1.997476714144735e-05,
+    ),
+    (
+        0.00029649343202317125,
+        0.00038087284674549944,
+        -0.0001147351462974635,
+        -0.0001286710090492326,
+    ),
+    (
+        -0.0014916586643363688,
+        0.0029924354062500474,
+        4.3094053118327056e-05,
+        0.0008112750892796746,
+    ),
+    (
+        -0.002330330845717586,
+        -0.00012778782104169045,
+        -0.0016839779225882973,
+        -1.0 / 324.0,
+    ),
+    (
+        -0.006091501360626325,
+        0.0008720409105858809,
+        0.0036099596901601086,
+        0.0,
+    ),
+    (
+        -0.000264000714184508,
+        -0.0021986940357447025,
+        0.009267120565521246,
+        1.0 / 3.0,
+    ),
+    (
+        0.005274231644574457,
+        -0.006419251573590396,
+        -1.0 / 9.0,
+        1.0,
+    ),
+)
+
+
+def _cuberoot_quantile(x: jax.Array, alpha_base: jax.Array, dtype) -> jax.Array:
+    """Approximate ``(Gamma(alpha_base, 1) / alpha_base) ** (1/3)`` from normal ``x``."""
+    inv_a = jnp.array(1.0, dtype=dtype) / alpha_base
+    t = x * lax.rsqrt(alpha_base)
+    c0, c1, c2, c3 = _CUBEROOT_COEFFS[0]
+    y = ((c0 * inv_a + c1) * inv_a + c2) * inv_a + c3
+    for c0, c1, c2, c3 in _CUBEROOT_COEFFS[1:]:
+        row = ((c0 * inv_a + c1) * inv_a + c2) * inv_a + c3
+        y = y * t + row
+    return jnp.maximum(y, jnp.array(jnp.finfo(dtype).tiny, dtype=dtype))
+
+
+def _gammainv_log_lambda(
+    u_float: jax.Array,
+    alpha_safe: jax.Array,
+    dtype,
+    newton_steps: int = 3,
+) -> jax.Array:
+    """Compute ``z = log(gammainv(u, alpha) / alpha)`` via Temme (1992)."""
+    one = jnp.array(1.0, dtype=dtype)
+    inv_alpha = one / alpha_safe
+    eta_0 = ndtri(u_float) * lax.rsqrt(alpha_safe)
+    e1, e2, e3, e4 = _compute_epsilon(eta_0, dtype)
+    # Horner evaluation of sum_{k=1}^4 eps_k(eta_0) * alpha^{-k}
+    correction = (((e4 * inv_alpha + e3) * inv_alpha + e2) * inv_alpha + e1) * inv_alpha
+    eta = eta_0 + correction
+    return _solve_log_lambda_from_eta(eta, dtype, newton_steps=newton_steps)
+
+
 _LAM_GUESS_COEFFS: tuple[float, ...] = (
     -1.0 / 270.0,
     1.0 / 36.0,
@@ -243,18 +373,19 @@ _LAM_GUESS_COEFFS: tuple[float, ...] = (
 _LAM_GUESS_COEFFS_ARR = np.array(_LAM_GUESS_COEFFS, dtype=np.float64)
 
 
-def _solve_lambda_from_eta(eta: jax.Array, dtype, newton_steps: int = 3) -> jax.Array:
-    """
-    Inverts the relation 1/2 * eta^2 = lambda - 1 - ln(lambda) in log-space.
+def _solve_log_lambda_from_eta(
+    eta: jax.Array, dtype, newton_steps: int = 3
+) -> jax.Array:
+    """Invert ``1/2 * eta^2 = lambda - 1 - ln(lambda)`` for ``z = ln(lambda)``.
 
     Uses a log-space Newton-Raphson solver to prevent left-tail underflow,
-    NaN gradients, and to guarantee stable convergence in fewer steps.
+    avoid NaN gradients, and converge in fewer steps.
     """
     zero = jnp.array(0.0, dtype=dtype)
     one = jnp.array(1.0, dtype=dtype)
     half = jnp.array(0.5, dtype=dtype)
 
-    eta2 = eta**2
+    eta2 = eta * eta
 
     lam_guess = polyval(_LAM_GUESS_COEFFS_ARR.astype(dtype), eta)
 
@@ -264,23 +395,24 @@ def _solve_lambda_from_eta(eta: jax.Array, dtype, newton_steps: int = 3) -> jax.
         jnp.log(jnp.maximum(lam_guess, jnp.array(1e-10, dtype=dtype))),
     )
 
+    small_thresh = jnp.array(1e-6, dtype=dtype)
+
     def newton_step(z_curr):
         # Use expm1 to avoid precision loss near z=0 (lambda=1)
         expm1_z = jnp.expm1(z_curr)
         val = expm1_z - z_curr - half * eta2
         grad = expm1_z
         # Avoid division by zero at z=0 (eta=0)
-        grad_is_small = jnp.abs(grad) < jnp.array(1e-6, dtype=dtype)
+        grad_is_small = jnp.abs(grad) < small_thresh
         safe_grad = jnp.where(grad_is_small, one, grad)
-        step = val / safe_grad
-        step = jnp.where(grad_is_small, zero, step)
+        step = jnp.where(grad_is_small, zero, val / safe_grad)
         return z_curr - step
 
     z = z_guess
     for _ in range(newton_steps):
         z = newton_step(z)
 
-    return jnp.exp(z)
+    return z
 
 
 _E1_COEFFS: tuple[float, ...] = (

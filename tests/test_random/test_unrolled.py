@@ -21,7 +21,14 @@ U = jnp.linspace(0.01, 0.99, N)
 
 CASES = {
     "gammainv": (ppr.gammainv, (U, jnp.full(N, 3.4))),
-    "poissoninv": (ppr.poissoninv, (U, jnp.full(N, 190.0))),
+    "poissoninv_rational": (
+        lambda u, lam: ppr.poissoninv(u, lam, method="rational"),
+        (U, jnp.full(N, 190.0)),
+    ),
+    "poissoninv_giles": (
+        lambda u, lam: ppr.poissoninv(u, lam, method="giles"),
+        (U, jnp.full(N, 190.0)),
+    ),
     "binominv": (ppr.binominv, (U, jnp.full(N, 500.0), jnp.full(N, 0.08))),
 }
 

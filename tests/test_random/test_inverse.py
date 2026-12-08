@@ -1,7 +1,12 @@
+from typing import Literal
+
 import jax.numpy as jnp
+import pytest
 
 import pypomp.random as ppr
 from tests.helpers.assertions import jax_x64_enabled
+
+PoissonMethod = Literal["rational", "giles"]
 
 
 def test_binominv_basics() -> None:
@@ -46,38 +51,45 @@ def test_binominv_invalid_inputs() -> None:
     assert res_binom_invalid[2] >= 0
 
 
-def test_poissoninv_basics_and_dtypes() -> None:
+@pytest.mark.parametrize("method", ["rational", "giles"])
+def test_poissoninv_basics_and_dtypes(method: PoissonMethod) -> None:
     u = jnp.array([0.1, 0.5, 0.9])
     lam = jnp.array([1.0, 4.0, 10.0])
 
-    res_poisson_default = ppr.poissoninv(u, lam)
+    res_poisson_default = ppr.poissoninv(u, lam, method=method)
     assert res_poisson_default.shape == (3,)
     assert res_poisson_default.dtype == jnp.float32
 
-    res_poisson_int = ppr.poissoninv(u, lam, dtype=jnp.int32)
+    res_poisson_int = ppr.poissoninv(u, lam, dtype=jnp.int32, method=method)
     assert res_poisson_int.dtype == jnp.int32
     assert jnp.all(res_poisson_int >= 0)
 
     with jax_x64_enabled():
-        res_poisson_float64 = ppr.poissoninv(u, lam, dtype=jnp.float64)
+        res_poisson_float64 = ppr.poissoninv(u, lam, dtype=jnp.float64, method=method)
         assert res_poisson_float64.dtype == jnp.float64
 
         u_64 = jnp.array([0.1, 0.5, 0.9])
         lam_64 = jnp.array([1.0, 4.0, 10.0])
-        res_poisson_default_64 = ppr.poissoninv(u_64, lam_64)
+        res_poisson_default_64 = ppr.poissoninv(u_64, lam_64, method=method)
         assert res_poisson_default_64.dtype == jnp.float64
 
 
-def test_poissoninv_invalid_and_edge_inputs() -> None:
+@pytest.mark.parametrize("method", ["rational", "giles"])
+def test_poissoninv_invalid_and_edge_inputs(method: PoissonMethod) -> None:
     u = jnp.array([0.1, 0.5, 0.9])
 
     invalid_lam = jnp.array([-1.0, 1.0, 1.0])
-    res_poisson_invalid = ppr.poissoninv(u, invalid_lam, dtype=jnp.int32)
+    res_poisson_invalid = ppr.poissoninv(u, invalid_lam, dtype=jnp.int32, method=method)
     assert res_poisson_invalid[0] == -1
     assert res_poisson_invalid[1] >= 0
 
-    res_poisson_u1 = ppr.poissoninv(jnp.array([1.0]), jnp.array([2.0]), dtype=jnp.int32)
+    res_poisson_u1 = ppr.poissoninv(
+        jnp.array([1.0]), jnp.array([2.0]), dtype=jnp.int32, method=method
+    )
     assert res_poisson_u1[0] == -1
+
+    with pytest.raises(ValueError, match="method"):
+        ppr.poissoninv(u, jnp.array([1.0, 2.0, 3.0]), method="invalid")  # type: ignore[arg-type]
 
 
 def test_gammainv_basics_and_dtypes() -> None:

@@ -7,35 +7,57 @@ splits and keeping the number of kernels per Euler step low.
 
 import jax.numpy as jnp
 import numpy as np
+from jax import lax
+from jax._src import dtypes
 
 from pypomp.random import binominv, poissoninv
-from pypomp.random.gamma import _gammainv_log_lambda
+from pypomp.random._ndtri import ndtri
+from pypomp.random.gamma import _cuberoot_quantile
 
 GAMMA_ADJ = 3  # Same adjustment count as fast_gamma's default.
 N_GAMMA_UNIFORMS = 1 + GAMMA_ADJ
 U_MAX = float(np.nextafter(np.float32(1.0), np.float32(0.0)))
+_SQRT2 = float(np.sqrt(2.0))
+
+
+def _normal_from_uniform(u, dtype):
+    """Map uniform ``u`` in (0, 1) to a standard normal variate."""
+    if dtypes.finfo(dtype).bits > 32:
+        return ndtri(u)
+    u_sym = (u - jnp.array(0.5, dtype=dtype)) * jnp.array(2.0, dtype=dtype)
+    return jnp.array(_SQRT2, dtype=dtype) * lax.erf_inv(u_sym)
 
 
 def gamma(u, alpha):
-    """fast_gamma from ``N_GAMMA_UNIFORMS`` rows of uniforms ``u``."""
+    """fast_gamma (cuberoot) from ``N_GAMMA_UNIFORMS`` rows of uniforms ``u``."""
     dtype = u.dtype
     eps = float(jnp.finfo(dtype).eps)
+    half_eps = 0.5 * eps
+    u_max = float(np.nextafter(np.array(1.0, dtype=dtype), np.array(0.0, dtype=dtype)))
     alpha = jnp.broadcast_to(jnp.asarray(alpha, dtype=dtype), u.shape[1:])
     alpha_base = alpha + jnp.array(GAMMA_ADJ, dtype=dtype)
-    u_base = jnp.clip(u[0], eps, 1.0 - eps)
-    z = _gammainv_log_lambda(u_base, alpha_base, dtype)
-    # Stuart (1962) log-space boost folded into z before the single exp.
+    u_base = jnp.clip(u[0] + jnp.array(half_eps, dtype=dtype), half_eps, u_max)
+    x_norm = _normal_from_uniform(u_base, dtype)
+    y = _cuberoot_quantile(x_norm, alpha_base, dtype)
+    # Stuart (1962) shape-boosting identity in log-space.
+    boost = jnp.zeros_like(alpha)
     for j in range(GAMMA_ADJ):
         u_j = jnp.minimum(u[j + 1], 1.0 - eps)
-        z = z + jnp.log1p(-u_j) / (alpha + jnp.array(j, dtype=dtype))
-    return alpha_base * jnp.exp(z)
+        boost = boost + jnp.log1p(-u_j) / (alpha + jnp.array(j, dtype=dtype))
+    return alpha_base * (y * y * y) * jnp.exp(boost)
 
 
 def poisson(u, lam):
-    """fast_poisson, from pre-drawn uniforms."""
-    lam = jnp.broadcast_to(lam, u.shape)
-    x = poissoninv(jnp.minimum(u, U_MAX), lam)
-    return jnp.minimum(x, lam + 10.0 * jnp.sqrt(jnp.maximum(lam, 1.0)))
+    """fast_poisson (rational) from pre-drawn uniforms."""
+    dtype = u.dtype
+    half_eps = 0.5 * float(jnp.finfo(dtype).eps)
+    u_max = float(np.nextafter(np.array(1.0, dtype=dtype), np.array(0.0, dtype=dtype)))
+    lam = jnp.broadcast_to(jnp.asarray(lam, dtype=dtype), u.shape)
+    is_zero = lam == 0.0
+    lam_pos = jnp.where(is_zero, jnp.array(1.0, dtype=dtype), lam)
+    u_centered = jnp.clip(u + jnp.array(half_eps, dtype=dtype), half_eps, u_max)
+    x = poissoninv(u_centered, lam_pos, method="rational")
+    return jnp.where(is_zero, jnp.array(0.0, dtype=dtype), x)
 
 
 def binom(u, n, p):

@@ -64,8 +64,7 @@ def fast_nbinomial(
         Newton-Raphson iterations for the Poisson sampler.  Defaults to
         ``5``.
     poisson_inverse_cdf_loops : int, optional
-        Exact inverse CDF iterations for the Poisson sampler.  Defaults
-        to ``20``.
+        PMF summation terms for the Poisson sampler.  Defaults to ``20``.
     gamma_adjustment_size : int, optional
         Uniform adjustment steps for the Gamma sampler.  Defaults to
         ``3``.

@@ -247,12 +247,19 @@ def _check_sampler(name: str, samples: jax.Array, dist: Any, params: str) -> Non
     assert w1 < W1_TOL, f"{name} {params}: normalised W1={w1:.5f} exceeds {W1_TOL}"
 
 
+@pytest.mark.parametrize("method", ["rational", "giles"])
 @pytest.mark.parametrize("lam", [0.1, 1.0, 4.0, 10.0, 20.0, 100.0, 500.0])
-def test_fast_poisson_wasserstein(lam: float) -> None:
+def test_fast_poisson_wasserstein(
+    lam: float, method: Literal["rational", "giles"]
+) -> None:
     """fast_poisson matches the exact Poisson across its algorithmic regimes."""
     key = jax.random.key(2026)
-    samples = ppr.fast_poisson(key, jnp.full((N_SAMPLES,), lam, dtype=jnp.float32))
-    _check_sampler("Poisson", samples, stats.poisson(lam), f"lam={lam}")
+    samples = ppr.fast_poisson(
+        key, jnp.full((N_SAMPLES,), lam, dtype=jnp.float32), method=method
+    )
+    _check_sampler(
+        "Poisson", samples, stats.poisson(lam), f"lam={lam}, method={method}"
+    )
 
 
 @pytest.mark.parametrize("method", ["cuberoot", "temme"])

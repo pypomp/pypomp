@@ -1,9 +1,9 @@
 """
 JAX implementation of the inverse Gamma CDF approximation and Gamma sampler.
 
-Provides a cube-root Cornish-Fisher sampler and the asymptotic incomplete-gamma
-inversion of Temme (1992), both paired with Stuart's (1962) log-space shape
-boosting.
+Provides a log-space rational quantile sampler and the asymptotic
+incomplete-gamma inversion of Temme (1992), both paired with Stuart's (1962)
+log-space shape boosting.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ def fast_gamma(
     dtype: np.dtype | None = None,
     adjustment_size: int = 3,
     newton_steps: int = 3,
-    method: Literal["cuberoot", "temme"] = "cuberoot",
+    method: Literal["rational", "temme"] = "rational",
 ) -> jax.Array:
     """Sample Gamma random variates using a GPU-optimized loop-free algorithm.
 
@@ -43,9 +43,11 @@ def fast_gamma(
         \\right),
 
     where :math:`E_j \\stackrel{\\text{i.i.d.}}{\\sim} \\mathrm{Exponential}(1)`.
-    With ``method="cuberoot"`` (default), the base draw uses a degree-(8, 3)
-    cube-root Cornish-Fisher polynomial evaluated on a standard normal, which
-    fuses into a single GPU kernel with the boosts.  With ``method="temme"``,
+    With ``method="rational"`` (default), the base log-quantile
+    :math:`\\ln(G_{\\alpha + k} / (\\alpha + k))` is approximated by a globally
+    pole-free bivariate rational function of a standard normal variate and
+    ``1 / (alpha + k)``, folded into the single exponential with the boosts so
+    the entire sampler fuses into one GPU kernel.  With ``method="temme"``,
     the base draw uses Temme's (1992) [1]_ log-space Newton inversion to match
     :func:`gammainv`.  Results are very close to exact but not guaranteed to be
     identical to a reference sampler.
@@ -65,12 +67,12 @@ def fast_gamma(
         small-``alpha`` accuracy.  Defaults to ``3``.
     newton_steps : int, optional
         Number of log-space Newton-Raphson refinement steps when
-        ``method="temme"``.  Ignored for ``method="cuberoot"``.  Defaults to
+        ``method="temme"``.  Ignored for ``method="rational"``.  Defaults to
         ``3``.
-    method : {'cuberoot', 'temme'}, optional
+    method : {'rational', 'temme'}, optional
         Base quantile approximation for ``Gamma(alpha + adjustment_size, 1)``.
-        ``'cuberoot'`` (default) is faster on GPU; ``'temme'`` matches
-        :func:`gammainv`.
+        ``'rational'`` (default) is faster on GPU and accurate to float32
+        precision; ``'temme'`` matches :func:`gammainv`.
 
     Returns
     -------
@@ -102,9 +104,9 @@ def fast_gamma(
        Variables." *Biometrika* 49, no. 3–4 (1962): 564–65.
        https://doi.org/10.1093/biomet/49.3-4.564.
     """
-    if method not in ("cuberoot", "temme"):
+    if method not in ("rational", "temme"):
         raise ValueError(
-            f"method argument to `fast_gamma` must be 'cuberoot' or 'temme', "
+            f"method argument to `fast_gamma` must be 'rational' or 'temme', "
             f"got {method!r}"
         )
 
@@ -131,22 +133,20 @@ def fast_gamma(
         exp_adj = jax.random.exponential(
             key_adj, (adjustment_size,) + shape, dtype=dtype
         )
-        k = jnp.arange(adjustment_size, dtype=dtype).reshape(
-            (adjustment_size,) + (1,) * len(shape)
-        )
-        boost = -jnp.sum(exp_adj / (alpha_safe[None, ...] + k), axis=0)
+        # Unroll the boost sum so XLA fuses it with the base draw into one kernel
+        # without an intermediate reduction or temporary buffer.
+        boost = -(exp_adj[0] / alpha_safe)
+        for j in range(1, adjustment_size):
+            boost = boost - exp_adj[j] / (alpha_safe + jnp.array(j, dtype=dtype))
     else:
         key_base = key
         boost = None
 
     alpha_base = alpha_safe + jnp.array(adjustment_size, dtype=dtype)
 
-    if method == "cuberoot":
+    if method == "rational":
         x_norm = jax.random.normal(key_base, shape, dtype=dtype)
-        y = _cuberoot_quantile(x_norm, alpha_base, dtype)
-        x = alpha_base * (y * y * y)
-        if boost is not None:
-            x = x * jnp.exp(boost)
+        z = _log_rational_quantile(x_norm, alpha_base, dtype)
     else:
         # Clip at the uniform lattice spacing so only u == 0 is shifted away
         # from the boundary without truncating float64 tails.
@@ -157,9 +157,10 @@ def fast_gamma(
         z = _gammainv_log_lambda(
             u_base, alpha_base, dtype=dtype, newton_steps=newton_steps
         )
-        if boost is not None:
-            z = z + boost
-        x = alpha_base * jnp.exp(z)
+
+    if boost is not None:
+        z = z + boost
+    x = alpha_base * jnp.exp(z)
 
     nan = jnp.array(jnp.nan, dtype=dtype)
     x = jnp.where(alpha_invalid, nan, jnp.where(x < zero, zero, x))
@@ -271,78 +272,98 @@ def gammainv(
     return x.astype(dtype)
 
 
-# Degree-(8, 3) polynomial table for (Gamma(a, 1) / a)^(1/3) in t = x / sqrt(a)
-# and u = 1 / a, ordered highest power first in t (rows) and u (columns).
-# Exact leading asymptotics (1, 1/3, 0, -1/324 at u=0; -1/9 at t=0, u^1) are
-# constrained so accuracy improves monotonically as a -> inf.
-_CUBEROOT_COEFFS: tuple[tuple[float, float, float, float], ...] = (
+# Asymptotically constrained rational approximation P(t, u) / Q(t, u) for
+# log(Gamma(a, 1) / a) in t = x / sqrt(a) and u = 1 / a, fitted on a >= 3
+# and |x| <= 6.6.  Each tuple entry j holds the polynomial P_j(t) or Q_j(t)
+# multiplying u^j (highest power of t first).  Leading asymptotics through
+# O(t^3, t*u, u^2) are exact so error decays monotonically as a -> inf, and
+# Q(t, u) >= 0.409 globally over all real t and u in [0, 1].
+_LOGRATIONAL_P_COEFFS: tuple[tuple[float, ...], ...] = (
     (
-        -7.071945581027411e-06,
-        -1.2381584443223813e-05,
-        1.9104528615121015e-05,
-        -4.161490748371198e-06,
-    ),
-    (
-        2.4216722181661294e-05,
-        -5.991201989039037e-05,
-        1.8577507174727016e-05,
-        6.740932165893422e-06,
-    ),
-    (
-        0.0005803487824744535,
-        -0.0005004935292100271,
-        -7.378094337597533e-05,
-        1.997476714144735e-05,
-    ),
-    (
-        0.00029649343202317125,
-        0.00038087284674549944,
-        -0.0001147351462974635,
-        -0.0001286710090492326,
-    ),
-    (
-        -0.0014916586643363688,
-        0.0029924354062500474,
-        4.3094053118327056e-05,
-        0.0008112750892796746,
-    ),
-    (
-        -0.002330330845717586,
-        -0.00012778782104169045,
-        -0.0016839779225882973,
-        -1.0 / 324.0,
-    ),
-    (
-        -0.006091501360626325,
-        0.0008720409105858809,
-        0.0036099596901601086,
+        -4.474530398587771e-07,
+        8.220522126854931e-06,
+        -8.07882689780032e-05,
+        0.0006907628318808255,
+        0.003942041888465689,
+        0.08145798643029584,
+        0.31940922880994393,
+        1.0,
         0.0,
     ),
     (
-        -0.000264000714184508,
-        -0.0021986940357447025,
-        0.009267120565521246,
-        1.0 / 3.0,
+        2.811158246776616e-06,
+        -5.383262628476973e-05,
+        0.00048798997358625017,
+        -0.0036169241668194906,
+        -0.004685718400584104,
+        -0.13787845952395214,
+        -0.09573982353907373,
+        -1.0 / 3.0,
     ),
     (
-        0.005274231644574457,
-        -0.006419251573590396,
-        -1.0 / 9.0,
+        6.28785087919564e-05,
+        -0.0006787354651351204,
+        0.004241266592257615,
+        -0.004174736654093279,
+        0.06941768877474125,
+        -0.01160133115721596,
+    ),
+    (
+        0.00023687440765878906,
+        -0.0013057814371317943,
+        0.0038862011328391955,
+        -0.007889328889126787,
+    ),
+)
+
+_LOGRATIONAL_Q_COEFFS: tuple[tuple[float, ...], ...] = (
+    (
+        0.00128307599755816,
+        0.016591958536194117,
+        0.1346928578986198,
+        0.48607589547661056,
         1.0,
+    ),
+    (
+        -0.004330620697649726,
+        -0.026795618996300445,
+        -0.13616417303162154,
+        -0.07260341393575873,
+    ),
+    (
+        0.0028946165832822585,
+        0.008465531751372398,
+        0.03611177472555796,
     ),
 )
 
 
-def _cuberoot_quantile(x: jax.Array, alpha_base: jax.Array, dtype) -> jax.Array:
-    """Approximate ``(Gamma(alpha_base, 1) / alpha_base) ** (1/3)`` from normal ``x``."""
+def _eval_u_outer_poly(
+    polys: tuple[tuple[float, ...], ...], t: jax.Array, inv_a: jax.Array
+) -> jax.Array:
+    """Evaluate ``sum_j inv_a**j * P_j(t)`` by Horner's rule."""
+    # Evaluate P_j(t) via unrolled Python floats so the DAG stays compact
+    # enough for XLA to fuse into a single GPU kernel.
+    res: jax.Array | None = None
+    for j in range(len(polys) - 1, -1, -1):
+        pj = polys[j]
+        v = pj[0] * t + pj[1]
+        for c in pj[2:]:
+            v = v * t + c
+        res = v if res is None else res * inv_a + v
+    assert res is not None
+    return res
+
+
+def _log_rational_quantile(
+    x: jax.Array, alpha_base: jax.Array, dtype
+) -> jax.Array:
+    """Approximate ``log(Gamma(alpha_base, 1) / alpha_base)`` from normal ``x``."""
     inv_a = jnp.array(1.0, dtype=dtype) / alpha_base
     t = x * lax.rsqrt(alpha_base)
-    c0, c1, c2, c3 = _CUBEROOT_COEFFS[0]
-    y = ((c0 * inv_a + c1) * inv_a + c2) * inv_a + c3
-    for c0, c1, c2, c3 in _CUBEROOT_COEFFS[1:]:
-        row = ((c0 * inv_a + c1) * inv_a + c2) * inv_a + c3
-        y = y * t + row
-    return jnp.maximum(y, jnp.array(jnp.finfo(dtype).tiny, dtype=dtype))
+    num = _eval_u_outer_poly(_LOGRATIONAL_P_COEFFS, t, inv_a)
+    den = _eval_u_outer_poly(_LOGRATIONAL_Q_COEFFS, t, inv_a)
+    return num / den
 
 
 def _gammainv_log_lambda(

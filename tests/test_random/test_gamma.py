@@ -8,10 +8,10 @@ import pytest
 import pypomp.random as ppr
 from tests.helpers.assertions import check_moments, jax_x64_enabled
 
-GammaMethod = Literal["cuberoot", "temme"]
+GammaMethod = Literal["rational", "temme"]
 
 
-@pytest.mark.parametrize("method", ["cuberoot", "temme"])
+@pytest.mark.parametrize("method", ["rational", "temme"])
 def test_gamma_basics(method: GammaMethod) -> None:
     key = jax.random.key(0)
     alpha = jnp.array([1.0, 2.0, 3.0])
@@ -25,7 +25,7 @@ def test_gamma_basics(method: GammaMethod) -> None:
     assert x_scalar >= 0
 
 
-@pytest.mark.parametrize("method", ["cuberoot", "temme"])
+@pytest.mark.parametrize("method", ["rational", "temme"])
 def test_gamma_dtypes(method: GammaMethod) -> None:
     key = jax.random.key(0)
     alpha = jnp.array([1.0, 2.0, 3.0])
@@ -65,7 +65,7 @@ def test_gamma_custom_accuracy_args() -> None:
     assert jnp.allclose(x_temme, x_5steps, rtol=1e-4, atol=1e-4)
 
     # 3. Test adjustment_size=0, non-positive alpha, and invalid method
-    for method in ("cuberoot", "temme"):
+    for method in ("rational", "temme"):
         x_no_adj = ppr.fast_gamma(
             key, jnp.array([3.0, 5.0, 10.0]), adjustment_size=0, method=method
         )
@@ -79,7 +79,7 @@ def test_gamma_custom_accuracy_args() -> None:
         ppr.fast_gamma(key, alpha, method="invalid")  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("method", ["cuberoot", "temme"])
+@pytest.mark.parametrize("method", ["rational", "temme"])
 def test_gamma_grad_and_float64_tails(method: GammaMethod) -> None:
     key = jax.random.key(7)
     alpha = jnp.array([0.5, 2.0, 10.0], dtype=jnp.float32)
@@ -96,7 +96,7 @@ def test_gamma_grad_and_float64_tails(method: GammaMethod) -> None:
         assert q[0] < 1.5 and q[1] > 35.0
 
 
-@pytest.mark.parametrize("method", ["cuberoot", "temme"])
+@pytest.mark.parametrize("method", ["rational", "temme"])
 def test_gamma_moments(method: GammaMethod) -> None:
     key = jax.random.key(456)
     alpha_vals = [0.01, 0.5, 1.0, 1.5, 2.0, 5.0, 10.0, 50.0, 100.0]
@@ -126,3 +126,34 @@ def test_gamma_moments(method: GammaMethod) -> None:
             skew_tol=(0.10, 0.06),
             check_skew=(alpha > 0.5),
         )
+
+
+def test_gamma_rational_base_accuracy() -> None:
+    from scipy import stats
+
+    from pypomp.random.gamma import _log_rational_quantile
+
+    x = np.linspace(-5.4, 5.4, 501)
+    u = stats.norm.cdf(x)
+    for alpha in (3.0, 5.0, 10.0, 100.0):
+        exact = stats.gamma.ppf(u, alpha)
+        x_f32 = jnp.asarray(x, dtype=jnp.float32)
+        a_f32 = jnp.full_like(x_f32, alpha)
+        approx_f32 = np.asarray(
+            a_f32 * jnp.exp(_log_rational_quantile(x_f32, a_f32, jnp.float32)),
+            dtype=np.float64,
+        )
+        rel_f32 = np.max(np.abs(approx_f32 - exact) / exact)
+        assert rel_f32 < 5e-6, f"float32 max rel err too high at alpha={alpha}: {rel_f32}"
+
+        with jax_x64_enabled():
+            x_f64 = jnp.asarray(x, dtype=jnp.float64)
+            a_f64 = jnp.full_like(x_f64, alpha)
+            approx_f64 = np.asarray(
+                a_f64 * jnp.exp(_log_rational_quantile(x_f64, a_f64, jnp.float64)),
+                dtype=np.float64,
+            )
+            rel_f64 = np.max(np.abs(approx_f64 - exact) / exact)
+            assert rel_f64 < 5e-7, (
+                f"float64 max rel err too high at alpha={alpha}: {rel_f64}"
+            )

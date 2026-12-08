@@ -10,9 +10,9 @@ Pypomp is a Python/JAX library for modeling and inference using partially observ
 ---
 
 ### 🚀 Quick Links
-| 📖 **[Read the Documentation](https://pypomp.readthedocs.io/)** | 🎓 **[Introductory Tutorial](https://pypomp.github.io/tutorials)** |
+| 📖 **[Read the Documentation](https://pypomp.readthedocs.io/)** | 🎓 **[Tutorials](https://pypomp.github.io/tutorials)** |
 |:---:|:---:|
-| 🏫 **[SBIED Course (Practical Modeling)](https://pypomp.github.io/tutorials/sbied)** | 📊 **[Quantitative Benchmarks](https://pypomp.github.io/quant)** |
+| 🏫 **[Short Course on Practical Modeling)](https://pypomp.github.io/tutorials/sbied)** | 📊 **[Quantitative Benchmarks](https://pypomp.github.io/quant)** |
 
 ---
 
@@ -81,11 +81,14 @@ For governance details, you can contact the core development team or refer to th
 If you use Pypomp in your research, please cite it as:
 
 ```bibtex
-@software{pypomp2024github,
-  author  = {Aaron Abkemeier and Jun Chen and Edward Ionides and Jesse Wheeler and Kevin Tan},
-  title   = {Pypomp},
-  url     = {https://github.com/pypomp/pypomp},
-  version = {1.4.1},
-  year    = {2026}
+@article{abkemeier26,
+      title={Pypomp: Inference for partially observed {M}arkov process models in {P}ython with {JAX}}, 
+      author={Abkemeier, Aaron J. and Chen, Jun and Tan, Kevin and Wheeler, Jesse and Yang, Bo and He, Kunyang and Terhorst, Jonathan  and King, Aaron A. and Hooker, Giles and Ionides, Edward L.},
+      year={2026},
+      journal={arXiv},
+      pages={2612.07757},
+      url={https://arxiv.org/abs/2612.07757},
+      doi={10.48550/arXiv.2612.07757}
 }
 ```
+

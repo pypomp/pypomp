@@ -82,7 +82,7 @@ If you use Pypomp in your research, please cite it as:
 
 ```bibtex
 @article{abkemeier26,
-      title={Pypomp: Inference for partially observed {M}arkov process models in {P}ython with {JAX}}, 
+      title={Pypomp: Inference for partially observed {M}arkov process models in {P}ython with {JAX}},
       author={Abkemeier, Aaron J. and Chen, Jun and Tan, Kevin and Wheeler, Jesse and Yang, Bo and He, Kunyang and Terhorst, Jonathan  and King, Aaron A. and Hooker, Giles and Ionides, Edward L.},
       year={2026},
       journal={arXiv},
@@ -91,4 +91,3 @@ If you use Pypomp in your research, please cite it as:
       doi={10.48550/arXiv.2612.07757}
 }
 ```
-

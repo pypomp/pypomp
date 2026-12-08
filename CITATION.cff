@@ -1,0 +1,63 @@
+cff-version: 1.2.0
+message: "If you use Pypomp in your research, please cite the paper below."
+title: "pypomp"
+abstract: "Inference for partially observed Markov process models in Python with JAX."
+type: software
+version: "1.4.1"
+license: MIT
+repository-code: "https://github.com/pypomp/pypomp"
+url: "https://pypomp.readthedocs.io/"
+authors:
+  - family-names: "Abkemeier"
+    given-names: "Aaron J."
+  - family-names: "Chen"
+    given-names: "Jun"
+  - family-names: "Tan"
+    given-names: "Kevin"
+  - family-names: "Wheeler"
+    given-names: "Jesse"
+  - family-names: "Yang"
+    given-names: "Bo"
+  - family-names: "He"
+    given-names: "Kunyang"
+  - family-names: "Terhorst"
+    given-names: "Jonathan"
+  - family-names: "King"
+    given-names: "Aaron A."
+  - family-names: "Hooker"
+    given-names: "Giles"
+  - family-names: "Ionides"
+    given-names: "Edward L."
+preferred-citation:
+  type: article
+  title: "Pypomp: Inference for partially observed Markov process models in Python with JAX"
+  authors:
+    - family-names: "Abkemeier"
+      given-names: "Aaron J."
+    - family-names: "Chen"
+      given-names: "Jun"
+    - family-names: "Tan"
+      given-names: "Kevin"
+    - family-names: "Wheeler"
+      given-names: "Jesse"
+    - family-names: "Yang"
+      given-names: "Bo"
+    - family-names: "He"
+      given-names: "Kunyang"
+    - family-names: "Terhorst"
+      given-names: "Jonathan"
+    - family-names: "King"
+      given-names: "Aaron A."
+    - family-names: "Hooker"
+      given-names: "Giles"
+    - family-names: "Ionides"
+      given-names: "Edward L."
+  year: 2026
+  journal: "arXiv"
+  status: preprint
+  doi: "10.48550/arXiv.2612.07757"
+  url: "https://arxiv.org/abs/2612.07757"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.07757"
+      description: "arXiv identifier"

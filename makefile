@@ -22,7 +22,7 @@ test-doctest:
 test-cpu-scaling:
 	PYPOMP_CPU_SCALING=1 .venv/bin/pytest tests/test_cpu_parallel -n 0 -s
 
-# Rewrite the version in pyproject.toml, CITATION.bib and README.md.
+# Rewrite the version in pyproject.toml and CITATION.cff.
 # Pre-releases (e.g. 0.4.9rc1) only touch pyproject.toml, since citing a
 # release candidate would be wrong.
 bump:

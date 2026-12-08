@@ -253,11 +253,11 @@ again. There is no tag to delete.
 
 ### Cutting a release
 
-1. **Bump the version.** `make bump` rewrites `pyproject.toml`, `CITATION.bib` and `README.md`
+1. **Bump the version.** `make bump` rewrites `pyproject.toml` and `CITATION.cff`
    (`docs/source/conf.py` reads the version out of `pyproject.toml` and needs no edit):
    ```bash
    make bump VERSION=0.4.9
-   git diff                      # confirm the three files
+   git diff                      # confirm the two files
    git commit -am "chore(release): v0.4.9"
    git push origin main          # ordinary CI run; wait for green
    ```
@@ -302,8 +302,8 @@ make bump VERSION=0.4.9rc1
 
 `pip install pypomp` will **not** pick these up — pip ignores pre-releases unless you pass `--pre`
 or pin the exact version — so they are safe to publish to real PyPI. Two differences from a final
-release: `make bump` leaves `CITATION.bib` and `README.md` alone (citing a release candidate would
-be wrong, and the guard skips those checks to match), and the GitHub Release is marked as a
+release: `make bump` leaves `CITATION.cff` alone (citing a release candidate would
+be wrong, and the guard skips that check to match), and the GitHub Release is marked as a
 pre-release so it is not shown as "Latest".
 
 ### If something fails

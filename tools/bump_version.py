@@ -1,18 +1,18 @@
 """Rewrite the package version everywhere it is hardcoded.
 
-Invoked via ``make bump VERSION=x.y.z``. Three files hold the version literally:
+Invoked via ``make bump VERSION=x.y.z``. Two files hold the version literally:
 
 ``pyproject.toml``
     The source of truth (``[project] version``).
-``CITATION.bib`` and ``README.md``
-    BibTeX citation metadata (``version = {...}``).
+``CITATION.cff``
+    Citation metadata (``version: "..."``).
 
 ``docs/source/conf.py`` reads the version out of ``pyproject.toml`` at build
 time and needs no change.
 
-Pre-releases (``0.4.9rc1``) only update ``pyproject.toml``: the citation files
+Pre-releases (``0.4.9rc1``) only update ``pyproject.toml``: the citation file
 should keep pointing at the last real release, since citing a release candidate
-would be wrong. ``tools/check_version.py`` skips those files for pre-releases to
+would be wrong. ``tools/check_version.py`` skips it for pre-releases to
 match.
 """
 
@@ -28,7 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_version import (  # noqa: E402  (path set up above)
-    BIBTEX_VERSION_RE,
+    CFF_VERSION_RE,
     CITATION_FILES,
     PYPROJECT_VERSION_RE,
     read_pyproject_version,
@@ -51,10 +51,10 @@ def bump_pyproject(new_version: str) -> bool:
     return True
 
 
-def bump_bibtex(relative_path: str, new_version: str) -> bool:
+def bump_citation(relative_path: str, new_version: str) -> bool:
     path = REPO_ROOT / relative_path
     text = path.read_text(encoding="utf-8")
-    new_text, count = BIBTEX_VERSION_RE.subn(rf"\g<1>{new_version}\g<3>", text)
+    new_text, count = CFF_VERSION_RE.subn(rf"\g<1>{new_version}\g<3>", text)
     if count == 0:
         raise SystemExit(f"error: could not locate a version field in {relative_path}")
     if new_text == text:
@@ -93,7 +93,7 @@ def main(argv: list[str]) -> int:
         )
     else:
         for relative_path in CITATION_FILES:
-            if bump_bibtex(relative_path, new_version):
+            if bump_citation(relative_path, new_version):
                 changed.append(relative_path)
 
     if not changed:

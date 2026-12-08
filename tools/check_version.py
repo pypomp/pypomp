@@ -20,8 +20,8 @@ Two trigger paths are supported:
     Version("0.4.8")``).
 
 Release candidates and other PEP 440 pre-releases are supported. For those,
-``CITATION.bib`` and ``README.md`` are intentionally *not* required to match:
-those files carry citation metadata, and citing ``0.4.9rc1`` would be wrong.
+``CITATION.cff`` is intentionally *not* required to match: it carries citation
+metadata, and citing ``0.4.9rc1`` would be wrong.
 
 Usage (also runnable locally for testing):
 
@@ -41,15 +41,15 @@ from packaging.version import InvalidVersion, Version
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Both CITATION.bib and README.md carry the version in a BibTeX field:
-#   version = {0.4.8},
-BIBTEX_VERSION_RE = re.compile(r"^(\s*version\s*=\s*\{)([^}]*)(\}.*)$", re.MULTILINE)
+# CITATION.cff's top-level version (unindented, so nested keys cannot match):
+#   version: "0.4.8"
+CFF_VERSION_RE = re.compile(r'^(version:\s*")([^"]*)(".*)$', re.MULTILINE)
 
 # pyproject.toml's [project] version. Anchored to the start of a line so it
 # cannot match `required-version` or a dependency specifier.
 PYPROJECT_VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 
-CITATION_FILES = ("CITATION.bib", "README.md")
+CITATION_FILES = ("CITATION.cff",)
 
 
 class CheckError(Exception):
@@ -64,13 +64,11 @@ def read_pyproject_version() -> str:
     return match.group(1)
 
 
-def read_bibtex_version(relative_path: str) -> str:
+def read_citation_version(relative_path: str) -> str:
     text = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
-    match = BIBTEX_VERSION_RE.search(text)
+    match = CFF_VERSION_RE.search(text)
     if match is None:
-        raise CheckError(
-            f"could not find a `version = {{...}}` field in {relative_path}"
-        )
+        raise CheckError(f'could not find a `version: "..."` field in {relative_path}')
     return match.group(2).strip()
 
 
@@ -98,7 +96,7 @@ def check_citation_files(project_version: str) -> list[str]:
     """Return a list of human-readable problems (empty if all agree)."""
     problems: list[str] = []
     for relative_path in CITATION_FILES:
-        found = read_bibtex_version(relative_path)
+        found = read_citation_version(relative_path)
         if found != project_version:
             problems.append(
                 f"{relative_path} says {found!r}, pyproject.toml says {project_version!r}"

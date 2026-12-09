@@ -172,6 +172,19 @@ def test_shortcuts_only_while_branching():
     assert _conds(jax.make_jaxpr(jax.vmap(binominv))(*arrays).jaxpr) == 0
 
 
+def test_poissoninv_giles_shortcuts_only_while_branching():
+    args = (F32(0.3), F32(20.0))
+
+    def f(u, lam):
+        return poissoninv(u, lam, method="giles")
+
+    with branching_traces():
+        assert _conds(jax.make_jaxpr(lambda *a: f(*a))(*args).jaxpr) > 0
+    assert _conds(jax.make_jaxpr(f)(*args).jaxpr) == 0
+    arrays = [jnp.full(4, a) for a in args]
+    assert _conds(jax.make_jaxpr(jax.vmap(f))(*arrays).jaxpr) == 0
+
+
 @pytest.mark.parametrize("branching_first", [True, False])
 def test_jit_cache_keeps_the_paths_apart(branching_first):
     # An exact_max of its own, so no other test has traced these entries.

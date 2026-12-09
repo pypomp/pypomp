@@ -1,6 +1,7 @@
 from typing import Literal
 
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 import pypomp.random as ppr
@@ -101,6 +102,21 @@ def test_poissoninv_invalid_and_edge_inputs(method: PoissonMethod) -> None:
 
     with pytest.raises(ValueError, match="method"):
         ppr.poissoninv(u, jnp.array([1.0, 2.0, 3.0]), method="invalid")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("method", ["rational", "giles"])
+@pytest.mark.parametrize("lam", [100.0, 1e4])
+def test_poissoninv_large_lam_float32(method: PoissonMethod, lam: float) -> None:
+    """In float32 a large quantile keeps its fraction: misses are rare and off by 1."""
+    from scipy import stats
+
+    u = np.linspace(1e-4, 1 - 1e-4, 200_001).astype(np.float32)
+    lam32 = np.float32(lam)
+    exact = stats.poisson.ppf(u.astype(np.float64), float(lam32))
+    x = ppr.poissoninv(jnp.asarray(u), jnp.full(u.shape, lam32), method=method)
+    diff = np.asarray(x, dtype=np.float64) - exact
+    assert np.abs(diff).max() <= 1
+    assert np.mean(diff != 0) < 5e-5
 
 
 def test_gammainv_basics_and_dtypes() -> None:

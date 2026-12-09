@@ -53,16 +53,20 @@ def test_gamma_custom_accuracy_args() -> None:
     assert x_temme.shape == (4,)
     assert x_temme.min() >= 0
 
-    # 2. Test Temme with 0 steps (differs from 3 steps) and 5 steps (matches closely)
-    x_0steps = ppr.fast_gamma(key, alpha, newton_steps=0, method="temme")
-    assert x_0steps.shape == (4,)
-    assert x_0steps.min() >= 0
-    assert not jnp.allclose(x_temme, x_0steps, rtol=1e-6, atol=1e-6)
-
+    # 2. In float32 with adjustment_size >= 3 a rational fit inverts Temme's
+    # equation, so newton_steps matters only with a smaller boost.
     x_5steps = ppr.fast_gamma(key, alpha, newton_steps=5, method="temme")
-    assert x_5steps.shape == (4,)
-    assert x_5steps.min() >= 0
-    assert jnp.allclose(x_temme, x_5steps, rtol=1e-4, atol=1e-4)
+    assert jnp.array_equal(x_temme, x_5steps)
+
+    def temme_adj2(steps: int) -> jax.Array:
+        return ppr.fast_gamma(
+            key, alpha, adjustment_size=2, newton_steps=steps, method="temme"
+        )
+
+    x_adj2 = temme_adj2(3)
+    assert temme_adj2(0).min() >= 0
+    assert not jnp.allclose(x_adj2, temme_adj2(0), rtol=1e-6, atol=1e-6)
+    assert jnp.allclose(x_adj2, temme_adj2(5), rtol=1e-4, atol=1e-4)
 
     # 3. Test adjustment_size=0, non-positive alpha, and invalid method
     for method in ("rational", "temme"):
@@ -159,3 +163,18 @@ def test_gamma_rational_base_accuracy() -> None:
             assert rel_f64 < 5e-7, (
                 f"float64 max rel err too high at alpha={alpha}: {rel_f64}"
             )
+
+
+def test_temme_log_lambda_rational_matches_newton() -> None:
+    from pypomp.random.gamma import _log_lambda_rational, _solve_log_lambda_from_eta
+
+    eta = jnp.linspace(-3.6, 3.6, 2001, dtype=jnp.float32)
+    with jax_x64_enabled():
+        ref = np.asarray(
+            _solve_log_lambda_from_eta(
+                jnp.asarray(eta, dtype=jnp.float64), jnp.float64, newton_steps=8
+            )
+        )
+    fit = np.asarray(_log_lambda_rational(eta), dtype=np.float64)
+    # Float32 rounding, not the fit, sets this bound at the ends of the range.
+    assert np.all(np.abs(fit - ref) <= 2e-6 * np.maximum(1.0, np.abs(ref)))

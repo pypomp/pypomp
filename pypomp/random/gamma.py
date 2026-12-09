@@ -48,9 +48,9 @@ def fast_gamma(
     pole-free bivariate rational function of a standard normal variate and
     ``1 / (alpha + k)``, folded into the single exponential with the boosts so
     the entire sampler fuses into one GPU kernel.  With ``method="temme"``,
-    the base draw uses Temme's (1992) [1]_ log-space Newton inversion to match
-    :func:`gammainv`.  Results are very close to exact but not guaranteed to be
-    identical to a reference sampler.
+    the base quantile comes from Temme's (1992) [1]_ asymptotic expansion, as in
+    :func:`gammainv`, applied to a standard normal variate.  Results are very
+    close to exact but not guaranteed to be identical to a reference sampler.
 
     Parameters
     ----------
@@ -66,13 +66,16 @@ def fast_gamma(
         Number of Stuart (1962) shape-boosting terms to apply for
         small-``alpha`` accuracy.  Defaults to ``3``.
     newton_steps : int, optional
-        Number of log-space Newton-Raphson refinement steps when
-        ``method="temme"``.  Ignored for ``method="rational"``.  Defaults to
-        ``3``.
+        Number of log-space Newton-Raphson steps that invert Temme's equation
+        when ``method="temme"`` in float64 or with ``adjustment_size < 3``.
+        Otherwise a rational fit inverts it in one step, and for
+        ``method="rational"`` it is ignored.  Defaults to ``3``.
     method : {'rational', 'temme'}, optional
         Base quantile approximation for ``Gamma(alpha + adjustment_size, 1)``.
-        ``'rational'`` (default) is faster on GPU and accurate to float32
-        precision; ``'temme'`` matches :func:`gammainv`.
+        ``'rational'`` (default) is accurate to float32 precision for every
+        ``alpha``; ``'temme'`` uses the expansion of
+        :func:`gammainv`, whose error grows as ``alpha + adjustment_size``
+        falls below about 10.
 
     Returns
     -------
@@ -148,15 +151,14 @@ def fast_gamma(
         x_norm = jax.random.normal(key_base, shape, dtype=dtype)
         z = _log_rational_quantile(x_norm, alpha_base, dtype)
     else:
-        # Clip at the uniform lattice spacing so only u == 0 is shifted away
-        # from the boundary without truncating float64 tails.
-        eps = float(jnp.finfo(dtype).eps)
-        u_base = jnp.clip(
-            jax.random.uniform(key_base, shape, dtype=dtype), eps, 1.0 - eps
-        )
-        z = _gammainv_log_lambda(
-            u_base, alpha_base, dtype=dtype, newton_steps=newton_steps
-        )
+        x_norm = jax.random.normal(key_base, shape, dtype=dtype)
+        eta = _temme_eta(x_norm, alpha_base, dtype)
+        # A float32 normal lies within |x| <= 5.42, so with alpha_base >= 3 eta
+        # stays inside the rational fit's range and no Newton step is needed.
+        if dtypes.finfo(dtype).bits <= 32 and adjustment_size >= 3:
+            z = _log_lambda_rational(eta)
+        else:
+            z = _solve_log_lambda_from_eta(eta, dtype, newton_steps=newton_steps)
 
     if boost is not None:
         z = z + boost
@@ -364,6 +366,16 @@ def _log_rational_quantile(x: jax.Array, alpha_base: jax.Array, dtype) -> jax.Ar
     return num / den
 
 
+def _temme_eta(x: jax.Array, alpha: jax.Array, dtype) -> jax.Array:
+    """Temme's (1992) ``eta`` for shape ``alpha`` from the standard normal ``x``."""
+    inv_alpha = jnp.array(1.0, dtype=dtype) / alpha
+    eta_0 = x * lax.rsqrt(alpha)
+    e1, e2, e3, e4 = _compute_epsilon(eta_0, dtype)
+    # Horner evaluation of sum_{k=1}^4 eps_k(eta_0) * alpha^{-k}
+    correction = (((e4 * inv_alpha + e3) * inv_alpha + e2) * inv_alpha + e1) * inv_alpha
+    return eta_0 + correction
+
+
 def _gammainv_log_lambda(
     u_float: jax.Array,
     alpha_safe: jax.Array,
@@ -371,14 +383,47 @@ def _gammainv_log_lambda(
     newton_steps: int = 3,
 ) -> jax.Array:
     """Compute ``z = log(gammainv(u, alpha) / alpha)`` via Temme (1992)."""
-    one = jnp.array(1.0, dtype=dtype)
-    inv_alpha = one / alpha_safe
-    eta_0 = ndtri(u_float) * lax.rsqrt(alpha_safe)
-    e1, e2, e3, e4 = _compute_epsilon(eta_0, dtype)
-    # Horner evaluation of sum_{k=1}^4 eps_k(eta_0) * alpha^{-k}
-    correction = (((e4 * inv_alpha + e3) * inv_alpha + e2) * inv_alpha + e1) * inv_alpha
-    eta = eta_0 + correction
+    eta = _temme_eta(ndtri(u_float), alpha_safe, dtype)
     return _solve_log_lambda_from_eta(eta, dtype, newton_steps=newton_steps)
+
+
+# Rational fit z(eta) = eta * P(eta) / Q(eta) to the root z = ln(lambda) of
+# 1/2 eta^2 = lambda - 1 - ln(lambda), sign(lambda - 1) = sign(eta), fitted by
+# tools/fit_temme_lambda.py: max |dz| = 2.5e-7 on |eta| <= 3.6, where Q >= 0.19.
+# Float32 rounding raises that to 1e-6 |z| near |eta| = 3.6, which only a draw
+# far in the tail reaches with alpha + adjustment_size near 3, where Temme's own
+# error is larger. Coefficients in ascending degree.
+_ETA_FIT_MAX = 3.6
+_LOG_LAMBDA_P: tuple[float, ...] = (
+    1.000000255010593,
+    0.48835484628738995,
+    0.13075481267509065,
+    0.015422926690021958,
+    0.0010465313289365493,
+    -4.519648606157794e-06,
+    5.453191448878999e-07,
+)
+_LOG_LAMBDA_Q: tuple[float, ...] = (
+    1.0,
+    0.6550212051524114,
+    0.21214765778029782,
+    0.036290030650081455,
+    0.003396229124383437,
+    0.00012856744635170753,
+)
+
+
+def _log_lambda_rational(eta: jax.Array) -> jax.Array:
+    """Solve Temme's ``eta`` equation for ``z = ln(lambda)`` without iteration,
+    for ``|eta| <= 3.6``."""
+    eta = jnp.clip(eta, -_ETA_FIT_MAX, _ETA_FIT_MAX)
+    num = _LOG_LAMBDA_P[-1] * eta + _LOG_LAMBDA_P[-2]
+    for c in _LOG_LAMBDA_P[-3::-1]:
+        num = num * eta + c
+    den = _LOG_LAMBDA_Q[-1] * eta + _LOG_LAMBDA_Q[-2]
+    for c in _LOG_LAMBDA_Q[-3::-1]:
+        den = den * eta + c
+    return eta * num / den
 
 
 _LAM_GUESS_COEFFS: tuple[float, ...] = (

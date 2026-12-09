@@ -12,11 +12,13 @@ import contextlib
 import contextvars
 import functools
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, TypeVar
 
 import jax
 import jax.numpy as jnp
 from jax import lax
+
+T = TypeVar("T")
 
 _BRANCHING = contextvars.ContextVar("pypomp_random_branching", default=False)
 
@@ -67,9 +69,10 @@ def jit(**jit_kwargs: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]
 
 
 def where_lazy(
-    pred: jax.Array, true_fn: Callable[[], jax.Array], false_fn: Callable[[], jax.Array]
-) -> jax.Array:
-    """Return ``jnp.where(pred, true_fn(), false_fn())``.
+    pred: jax.Array, true_fn: Callable[[], T], false_fn: Callable[[], T]
+) -> T:
+    """Return ``jnp.where(pred, true_fn(), false_fn())``, leaf by leaf if the two
+    sides return pytrees.
 
     Both sides are computed and selected, exactly as ``jnp.where`` does, except
     for a scalar `pred` inside :func:`branching_traces`: there this is a
@@ -78,4 +81,4 @@ def where_lazy(
     """
     if branching() and jnp.ndim(pred) == 0:
         return lax.cond(pred, true_fn, false_fn)
-    return jnp.where(pred, true_fn(), false_fn())
+    return jax.tree.map(lambda a, b: jnp.where(pred, a, b), true_fn(), false_fn())

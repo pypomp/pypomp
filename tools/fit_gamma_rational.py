@@ -265,9 +265,7 @@ def fit_gamma_rational(
                 q_row.append(1.0)
             else:
                 q_row.append(
-                    float(
-                        theta[n_p + q_map[(i, j)]] / ((t_scale**i) * (u_scale**j))
-                    )
+                    float(theta[n_p + q_map[(i, j)]] / ((t_scale**i) * (u_scale**j)))
                 )
         q_polys_list.append(q_row)
 
@@ -284,7 +282,9 @@ def fit_gamma_rational(
 
 
 def format_nested_tuple(
-    name: str, polys: tuple[tuple[float, ...], ...], exact_reprs: dict[tuple[int, int], str]
+    name: str,
+    polys: tuple[tuple[float, ...], ...],
+    exact_reprs: dict[tuple[int, int], str],
 ) -> str:
     """Format coefficient table as paste-ready Python source."""
     lines = [f"{name}: tuple[tuple[float, ...], ...] = ("]
@@ -374,7 +374,11 @@ def main() -> int:
         format_nested_tuple(
             "_LOGRATIONAL_P_COEFFS",
             p_polys,
-            {(0, len(p_polys[0]) - 2): "1.0", (0, len(p_polys[0]) - 1): "0.0", (1, len(p_polys[1]) - 1): "-1.0 / 3.0"},
+            {
+                (0, len(p_polys[0]) - 2): "1.0",
+                (0, len(p_polys[0]) - 1): "0.0",
+                (1, len(p_polys[1]) - 1): "-1.0 / 3.0",
+            },
         )
     )
     print()
@@ -390,7 +394,10 @@ def main() -> int:
         target_path = (
             args.target_file
             if args.target_file is not None
-            else Path(__file__).resolve().parent.parent / "pypomp" / "random" / "gamma.py"
+            else Path(__file__).resolve().parent.parent
+            / "pypomp"
+            / "random"
+            / "gamma.py"
         )
         ref = load_coeffs_from_file(target_path)
         ref_p = ref["_LOGRATIONAL_P_COEFFS"]

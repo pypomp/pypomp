@@ -27,7 +27,9 @@ def test_binomial_invalid_method() -> None:
     with pytest.raises(ValueError, match="method"):
         ppr.fast_binomial(key, jnp.array([10.0]), jnp.array([0.5]), method="invalid")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="method"):
-        ppr.fast_multinomial(key, jnp.array(10.0), jnp.array([0.5, 0.5]), method="invalid")  # type: ignore[arg-type]
+        ppr.fast_multinomial(
+            key, jnp.array(10.0), jnp.array([0.5, 0.5]), method="invalid"
+        )  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("method", ["rational", "normal"])

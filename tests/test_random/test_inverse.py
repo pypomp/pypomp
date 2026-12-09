@@ -60,7 +60,9 @@ def test_binominv_invalid_inputs(method: BinomialMethod) -> None:
     assert res_binom_invalid[2] >= 0
 
     with pytest.raises(ValueError, match="method"):
-        ppr.binominv(jnp.array([0.5]), jnp.array([10.0]), jnp.array([0.5]), method="invalid")  # type: ignore[arg-type]
+        ppr.binominv(
+            jnp.array([0.5]), jnp.array([10.0]), jnp.array([0.5]), method="invalid"
+        )  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("method", ["rational", "giles"])

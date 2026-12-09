@@ -226,9 +226,7 @@ def _small_pmf_cdf(
                     pmf_n = pmf_k * (num * jnp.array(1.0 / k, dtype=dtype)) * ratio
                     return search(k + 1, pmf_n, cdf_k + pmf_n, cnt_k + one)
 
-                return lax.cond(
-                    cdf_k < u_s, next_step, lambda: jnp.minimum(cnt_k, n_s)
-                )
+                return lax.cond(cdf_k < u_s, next_step, lambda: jnp.minimum(cnt_k, n_s))
 
             return search(1, pmf0, pmf0, zero)
 
@@ -319,7 +317,9 @@ def _binomial_rational_core(
 
     xl = _large_binomial_rat(u_safe, u_sym_s, n_s, p_s, log_q, dtype)
     xs = _small_pmf_cdf(u_s, q_s, n_s, p_s, log_q, dtype, exact_max)
-    use_small = (xl < x_thresh) | (n_s * p_s <= np_bwd_max) if use_dual else xl < x_thresh
+    use_small = (
+        (xl < x_thresh) | (n_s * p_s <= np_bwd_max) if use_dual else xl < x_thresh
+    )
     return jnp.where(use_small, xs, xl)
 
 
@@ -602,9 +602,7 @@ def fast_binomial(
         lo = np.nextafter(
             np.array(-1.0, dtype=float_dtype), np.array(0.0, dtype=float_dtype)
         )
-        u_sym = jax.random.uniform(
-            key, shape, dtype=float_dtype, minval=lo, maxval=1.0
-        )
+        u_sym = jax.random.uniform(key, shape, dtype=float_dtype, minval=lo, maxval=1.0)
         u = half + half * u_sym
         q_u = half - half * u_sym
         u_s = jnp.where(flip, q_u, u)
@@ -865,6 +863,7 @@ def _binom_bottom_up(
         return pmf, cdf, result, jnp.logical_or(found, found_now)
 
     if branching() and jnp.ndim(u) == 0:
+
         def from_(i: int, state):
             if i >= max_k:
                 return state[2], state[3]

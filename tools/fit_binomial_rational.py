@@ -218,7 +218,9 @@ def fit_binomial_rational() -> tuple[
                 if p == 0.0:
                     rp = r
                     gr = (rp - 1.0 - tau - tau * tau / 6.0) / (tau**3)
-                    T = float(np.log(abs(tau) * np.sqrt(rp) / abs(rp - 1.0)) / np.log(rp))
+                    T = float(
+                        np.log(abs(tau) * np.sqrt(rp) / abs(rp - 1.0)) / np.log(rp)
+                    )
                     prox = min(rp / 0.1, 1.0)
                 else:
                     gr = ((r - p) / pq - tau - d / 6.0 * tau * tau) / (tau**3)
@@ -335,7 +337,9 @@ def fit_binomial_rational() -> tuple[
             Pr, Pt, Q = eval_s1(params)
             Q_glob = 1.0 + Xq_glob @ params[:nq]
             pen = np.where(Q_glob < 0.15, 300.0 * (0.15 - Q_glob), 0.0)
-            return np.concatenate([w_gr * (Pr / Q - pts_Gr), w_T * (Pt / Q - pts_T), pen])
+            return np.concatenate(
+                [w_gr * (Pr / Q - pts_Gr), w_T * (Pt / Q - pts_T), pen]
+            )
 
         def jac(params: NDArray[np.float64]) -> NDArray[np.float64]:
             Pr, Pt, Q = eval_s1(params)
@@ -426,8 +430,7 @@ def format_bivar_table(
     lines = [f"{name}: _BivarTable = ("]
     for row_idx, (is_odd, cs) in enumerate(table):
         items = [
-            exact_reprs.get((row_idx, col_idx), repr(c))
-            for col_idx, c in enumerate(cs)
+            exact_reprs.get((row_idx, col_idx), repr(c)) for col_idx, c in enumerate(cs)
         ]
         inner = f"({items[0]},)" if len(items) == 1 else f"({', '.join(items)})"
         lines.append(f"    ({is_odd}, {inner}),")
@@ -533,7 +536,10 @@ def main() -> int:
         target_path = (
             args.target_file
             if args.target_file is not None
-            else Path(__file__).resolve().parent.parent / "pypomp" / "random" / "binom.py"
+            else Path(__file__).resolve().parent.parent
+            / "pypomp"
+            / "random"
+            / "binom.py"
         )
         ref = load_tables_from_file(target_path)
         if len(ref) != 4:

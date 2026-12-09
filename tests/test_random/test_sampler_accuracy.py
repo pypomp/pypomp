@@ -79,7 +79,9 @@ def test_binomial_quantile_mismatch_rate(
         assert mismatch_rate < tol, (
             f"Binomial ({method}) n={n_val}, p={p_val} mismatch rate too high: {mismatch_rate:.4%}"
         )
-        print(f"Binomial ({method}) n={n_val}, p={p_val} mismatch rate: {mismatch_rate:.4%}")
+        print(
+            f"Binomial ({method}) n={n_val}, p={p_val} mismatch rate: {mismatch_rate:.4%}"
+        )
 
 
 def test_gamma_quantile_mismatch_rate() -> None:
@@ -170,7 +172,9 @@ def test_binomial_quantile_wasserstein_distance(
         assert w1 < tol, (
             f"Binomial ({method}) n={n_val}, p={p_val} Wasserstein distance too high: {w1:.6f}"
         )
-        print(f"Binomial ({method}) n={n_val}, p={p_val} Wasserstein distance: {w1:.6f}")
+        print(
+            f"Binomial ({method}) n={n_val}, p={p_val} Wasserstein distance: {w1:.6f}"
+        )
 
 
 def test_gamma_quantile_wasserstein_distance() -> None:

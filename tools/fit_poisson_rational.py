@@ -251,8 +251,12 @@ def main() -> int:
     roots = np.sort(np.real(np.roots(np.asarray(q, dtype=np.float64))))
     print(f"max |dr| on [{S_MIN}, {S_MAX}]:       {max_dr:.3e}")
     print(f"max |dT| on [{S_MIN}, {S_MAX}]:       {max_dT:.3e}")
-    print(f"max |dC| on [{S_MIN}, {S_MAX}]:       {max_dc_all:.3e} ([-1, 2.5]: {max_dc_mid:.3e})")
-    print(f"roots of Q(s): {np.array2string(roots, precision=6)} (all < -sqrt(2)={-np.sqrt(2.0):.4f}: {bool(np.all(roots < -np.sqrt(2.0)))})")
+    print(
+        f"max |dC| on [{S_MIN}, {S_MAX}]:       {max_dc_all:.3e} ([-1, 2.5]: {max_dc_mid:.3e})"
+    )
+    print(
+        f"roots of Q(s): {np.array2string(roots, precision=6)} (all < -sqrt(2)={-np.sqrt(2.0):.4f}: {bool(np.all(roots < -np.sqrt(2.0)))})"
+    )
     print()
     print(format_tuple("_GILES_PR", pr))
     print(format_tuple("_GILES_PT", pt))
@@ -263,7 +267,10 @@ def main() -> int:
         target_path = (
             args.target_file
             if args.target_file is not None
-            else Path(__file__).resolve().parent.parent / "pypomp" / "random" / "poisson.py"
+            else Path(__file__).resolve().parent.parent
+            / "pypomp"
+            / "random"
+            / "poisson.py"
         )
         ref = load_coeffs_from_file(target_path)
 
@@ -274,8 +281,7 @@ def main() -> int:
 
         pc_from_ref_q, _, _ = fit_pc(ref["_GILES_Q"])
         diff_pc_ref_q = max(
-            abs(a - b)
-            for a, b in zip(pc_from_ref_q, ref["_GILES_PC"], strict=True)
+            abs(a - b) for a, b in zip(pc_from_ref_q, ref["_GILES_PC"], strict=True)
         )
 
         print()

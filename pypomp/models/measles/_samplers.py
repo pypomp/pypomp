@@ -12,7 +12,7 @@ from jax._src import dtypes
 
 from pypomp.random import binominv, poissoninv
 from pypomp.random._ndtri import ndtri
-from pypomp.random.gamma import _cuberoot_quantile
+from pypomp.random.gamma import _log_rational_quantile
 
 GAMMA_ADJ = 3  # Same adjustment count as fast_gamma's default.
 N_GAMMA_UNIFORMS = 1 + GAMMA_ADJ
@@ -29,7 +29,7 @@ def _normal_from_uniform(u, dtype):
 
 
 def gamma(u, alpha):
-    """fast_gamma (cuberoot) from ``N_GAMMA_UNIFORMS`` rows of uniforms ``u``."""
+    """fast_gamma (rational) from ``N_GAMMA_UNIFORMS`` rows of uniforms ``u``."""
     dtype = u.dtype
     eps = float(jnp.finfo(dtype).eps)
     half_eps = 0.5 * eps
@@ -38,13 +38,12 @@ def gamma(u, alpha):
     alpha_base = alpha + jnp.array(GAMMA_ADJ, dtype=dtype)
     u_base = jnp.clip(u[0] + jnp.array(half_eps, dtype=dtype), half_eps, u_max)
     x_norm = _normal_from_uniform(u_base, dtype)
-    y = _cuberoot_quantile(x_norm, alpha_base, dtype)
+    z = _log_rational_quantile(x_norm, alpha_base, dtype)
     # Stuart (1962) shape-boosting identity in log-space.
-    boost = jnp.zeros_like(alpha)
     for j in range(GAMMA_ADJ):
         u_j = jnp.minimum(u[j + 1], 1.0 - eps)
-        boost = boost + jnp.log1p(-u_j) / (alpha + jnp.array(j, dtype=dtype))
-    return alpha_base * (y * y * y) * jnp.exp(boost)
+        z = z + jnp.log1p(-u_j) / (alpha + jnp.array(j, dtype=dtype))
+    return alpha_base * jnp.exp(z)
 
 
 def poisson(u, lam):

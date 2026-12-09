@@ -29,7 +29,14 @@ CASES = {
         lambda u, lam: ppr.poissoninv(u, lam, method="giles"),
         (U, jnp.full(N, 190.0)),
     ),
-    "binominv": (ppr.binominv, (U, jnp.full(N, 500.0), jnp.full(N, 0.08))),
+    "binominv_rational": (
+        lambda u, n, p: ppr.binominv(u, n, p, method="rational"),
+        (U, jnp.full(N, 500.0), jnp.full(N, 0.08)),
+    ),
+    "binominv_normal": (
+        lambda u, n, p: ppr.binominv(u, n, p, method="normal"),
+        (U, jnp.full(N, 500.0), jnp.full(N, 0.08)),
+    ),
 }
 
 

@@ -6,49 +6,60 @@ import pytest
 import pypomp.random as ppr
 from tests.helpers.assertions import jax_x64_enabled
 
+BinomialMethod = Literal["rational", "normal"]
 PoissonMethod = Literal["rational", "giles"]
 
 
-def test_binominv_basics() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binominv_basics(method: BinomialMethod) -> None:
     u = jnp.array([0.1, 0.5, 0.9])
     n_binom = jnp.array([10.0, 10.0, 10.0])
     p_binom = jnp.array([0.5, 0.5, 0.5])
 
-    res_binom_default = ppr.binominv(u, n_binom, p_binom)
+    res_binom_default = ppr.binominv(u, n_binom, p_binom, method=method)
     assert res_binom_default.shape == (3,)
     assert res_binom_default.dtype == jnp.float32
 
 
-def test_binominv_dtypes() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binominv_dtypes(method: BinomialMethod) -> None:
     """Verify dtype overrides and x64 precision behavior for binominv."""
     u = jnp.array([0.1, 0.5, 0.9])
     n_binom = jnp.array([10.0, 10.0, 10.0])
     p_binom = jnp.array([0.5, 0.5, 0.5])
 
-    res_binom_int = ppr.binominv(u, n_binom, p_binom, dtype=jnp.int32)
+    res_binom_int = ppr.binominv(u, n_binom, p_binom, dtype=jnp.int32, method=method)
     assert res_binom_int.dtype == jnp.int32
     assert jnp.all(res_binom_int >= 0)
 
     with jax_x64_enabled():
-        res_binom_float64 = ppr.binominv(u, n_binom, p_binom, dtype=jnp.float64)
+        res_binom_float64 = ppr.binominv(
+            u, n_binom, p_binom, dtype=jnp.float64, method=method
+        )
         assert res_binom_float64.dtype == jnp.float64
 
         u_64 = jnp.array([0.1, 0.5, 0.9])
         n_64 = jnp.array([10.0, 10.0, 10.0])
         p_64 = jnp.array([0.5, 0.5, 0.5])
-        res_binom_default_64 = ppr.binominv(u_64, n_64, p_64)
+        res_binom_default_64 = ppr.binominv(u_64, n_64, p_64, method=method)
         assert res_binom_default_64.dtype == jnp.float64
 
 
-def test_binominv_invalid_inputs() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binominv_invalid_inputs(method: BinomialMethod) -> None:
     n_binom = jnp.array([10.0, 10.0, 10.0])
     p_binom = jnp.array([0.5, 0.5, 0.5])
 
     invalid_u = jnp.array([-0.5, 1.5, 0.5])
-    res_binom_invalid = ppr.binominv(invalid_u, n_binom, p_binom, dtype=jnp.int32)
+    res_binom_invalid = ppr.binominv(
+        invalid_u, n_binom, p_binom, dtype=jnp.int32, method=method
+    )
     assert res_binom_invalid[0] == -1
     assert res_binom_invalid[1] == -1
     assert res_binom_invalid[2] >= 0
+
+    with pytest.raises(ValueError, match="method"):
+        ppr.binominv(jnp.array([0.5]), jnp.array([10.0]), jnp.array([0.5]), method="invalid")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("method", ["rational", "giles"])

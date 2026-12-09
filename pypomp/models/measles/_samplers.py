@@ -60,9 +60,17 @@ def poisson(u, lam):
 
 
 def binom(u, n, p):
-    """fast_binomial, from pre-drawn uniforms."""
-    u = jnp.clip(u, jnp.finfo(u.dtype).tiny, U_MAX)
-    return binominv(u, n, jnp.broadcast_to(jnp.clip(p, 0.0, 1.0), u.shape))
+    """fast_binomial (rational) from pre-drawn uniforms."""
+    dtype = u.dtype
+    half_eps = 0.5 * float(jnp.finfo(dtype).eps)
+    u_max = float(np.nextafter(np.array(1.0, dtype=dtype), np.array(0.0, dtype=dtype)))
+    u_centered = jnp.clip(u + jnp.array(half_eps, dtype=dtype), half_eps, u_max)
+    return binominv(
+        u_centered,
+        n,
+        jnp.broadcast_to(jnp.clip(p, 0.0, 1.0), u.shape),
+        method="rational",
+    )
 
 
 def euler_probs(r0, r1, dt):

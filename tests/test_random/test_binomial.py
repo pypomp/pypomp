@@ -1,47 +1,63 @@
+from typing import Literal
+
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 
 import pypomp.random as ppr
 from tests.helpers.assertions import check_moments, jax_x64_enabled
 
+BinomialMethod = Literal["rational", "normal"]
 
-def test_binomial_basics() -> None:
+
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_basics(method: BinomialMethod) -> None:
     key = jax.random.key(0)
     n = jnp.array([1, 2, 3])
     p = jnp.array([0.5, 0.6, 0.7])
-    x = ppr.fast_binomial(key, n, p)
+    x = ppr.fast_binomial(key, n, p, method=method)
     assert x.shape == (3,)
     assert x.min() >= 0
     assert all(x <= n)
 
 
-def test_binomial_dtypes() -> None:
+def test_binomial_invalid_method() -> None:
+    key = jax.random.key(0)
+    with pytest.raises(ValueError, match="method"):
+        ppr.fast_binomial(key, jnp.array([10.0]), jnp.array([0.5]), method="invalid")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="method"):
+        ppr.fast_multinomial(key, jnp.array(10.0), jnp.array([0.5, 0.5]), method="invalid")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_dtypes(method: BinomialMethod) -> None:
     key = jax.random.key(0)
     n = jnp.array([1, 2, 3])
     p = jnp.array([0.5, 0.6, 0.7])
 
-    x_int32 = ppr.fast_binomial(key, n, p, dtype=jnp.int32)
+    x_int32 = ppr.fast_binomial(key, n, p, dtype=jnp.int32, method=method)
     assert x_int32.dtype == jnp.int32
 
-    x_default = ppr.fast_binomial(key, n, p)
+    x_default = ppr.fast_binomial(key, n, p, method=method)
     assert x_default.dtype == jnp.float32
 
     with jax_x64_enabled():
-        x_int64 = ppr.fast_binomial(key, n, p, dtype=jnp.int64)
+        x_int64 = ppr.fast_binomial(key, n, p, dtype=jnp.int64, method=method)
         assert x_int64.dtype == jnp.int64
 
-        x_default_x64 = ppr.fast_binomial(key, n, p)
+        x_default_x64 = ppr.fast_binomial(key, n, p, method=method)
         assert x_default_x64.dtype == jnp.float64
 
 
-def test_binomial_edges_and_invalid_inputs_float() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_edges_and_invalid_inputs_float(method: BinomialMethod) -> None:
     key = jax.random.key(0)
     # Includes deterministic edges (p=0, p=1, n=0) and invalid inputs.
     n = jnp.array([5.0, 5.0, 0.0, -2.0, 5.0, 5.0], dtype=jnp.float32)
     p = jnp.array([0.0, 1.0, 0.4, 0.4, -0.1, 1.2], dtype=jnp.float32)
 
-    x = ppr.fast_binomial(key, n, p)
+    x = ppr.fast_binomial(key, n, p, method=method)
     ref_x = jax.random.binomial(key, n, p)  # Should match JAX
 
     assert x.shape == ref_x.shape
@@ -50,12 +66,13 @@ def test_binomial_edges_and_invalid_inputs_float() -> None:
     assert jnp.all((x == ref_x) | (jnp.isnan(x) & jnp.isnan(ref_x)))
 
 
-def test_binomial_edges_and_invalid_inputs_int() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_edges_and_invalid_inputs_int(method: BinomialMethod) -> None:
     key = jax.random.key(0)
     n = jnp.array([5.0, 5.0, 0.0, -2.0, 5.0, 5.0], dtype=jnp.float32)
     p = jnp.array([0.0, 1.0, 0.4, 0.4, -0.1, 1.2], dtype=jnp.float32)
 
-    x_int = ppr.fast_binomial(key, n, p, dtype=jnp.int32)
+    x_int = ppr.fast_binomial(key, n, p, dtype=jnp.int32, method=method)
     ref_x = jax.random.binomial(key, n, p)
 
     assert x_int.shape == n.shape
@@ -65,7 +82,8 @@ def test_binomial_edges_and_invalid_inputs_int() -> None:
     assert jnp.all(x_int == expected_x_int)
 
 
-def test_binomial_moments() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_moments(method: BinomialMethod) -> None:
     key = jax.random.key(123)
     n_vals = [3, 20, 100, 2000]
     p_vals = [0.02 / 365.25, 0.01, 0.1, 0.3, 0.5, 0.8, 0.95, 0.99]
@@ -75,7 +93,7 @@ def test_binomial_moments() -> None:
     for n, p in test_params:
         n_arr = jnp.full((n_samples,), n, dtype=jnp.float32)
         p_arr = jnp.full((n_samples,), p, dtype=jnp.float32)
-        samples = ppr.fast_binomial(key, n_arr, p_arr)
+        samples = ppr.fast_binomial(key, n_arr, p_arr, method=method)
 
         mean_th = n * p
         var_th = n * p * (1 - p)
@@ -86,7 +104,7 @@ def test_binomial_moments() -> None:
 
         check_moments(
             dist_name="Binomial",
-            params_str=f"n={n}, p={p}",
+            params_str=f"n={n}, p={p}, method={method}",
             samples=np.array(samples),
             mean_th=mean_th,
             var_th=var_th,
@@ -182,3 +200,27 @@ def test_binomial_tail_discrete_and_accurate() -> None:
     assert jnp.all(draws == jnp.floor(draws)), (
         "fast_binomial returned non-integer values"
     )
+
+
+def test_binomial_rational_large_n_float32_accuracy() -> None:
+    """Rational binominv preserves fractional precision at large n in float32."""
+    from scipy import stats
+
+    from pypomp.random.binom import binominv
+
+    u = np.linspace(1e-4, 1.0 - 1e-4, 10_000, dtype=np.float32)
+    for n, p in [(100_000, 0.5), (10_000_000, 0.1), (10_000_000, 0.5)]:
+        n32, p32 = np.float32(n), np.float32(p)
+        got = np.asarray(
+            binominv(
+                jnp.asarray(u),
+                jnp.full(u.shape, n32),
+                jnp.full(u.shape, p32),
+                method="rational",
+            )
+        )
+        exact = stats.binom.ppf(u.astype(np.float64), float(n32), float(p32))
+        mismatch_rate = float(np.mean(got != exact))
+        assert mismatch_rate < 0.0005, (
+            f"n={n}, p={p}: float32 mismatch rate {mismatch_rate:.4%} too high"
+        )

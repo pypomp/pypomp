@@ -98,7 +98,8 @@ def test_one_at_a_time_ndtri_derivatives_match_jax(p):
     np.testing.assert_allclose(d2, want2, rtol=2e-4)
 
 
-def test_binominv_one_at_a_time():
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binominv_one_at_a_time(method):
     rng = np.random.default_rng(1)
     n_pts = 400
     u = _uniforms(rng, n_pts)
@@ -107,19 +108,24 @@ def test_binominv_one_at_a_time():
     p = np.exp(rng.uniform(np.log(1e-7), 0, size=n_pts)).astype(F32)
     p[120:160] = rng.uniform(0.45, 1, size=40)
     p[160:166] = [0, 1, 0.5, 1e-30, 0.999999, 0.3]
-    batched = binominv(jnp.asarray(u), jnp.asarray(n), jnp.asarray(p))
-    assert _same(_one_at_a_time(binominv, u, n, p), batched)
+
+    def fn(u_, n_, p_):
+        return binominv(u_, n_, p_, method=method)
+
+    batched = fn(jnp.asarray(u), jnp.asarray(n), jnp.asarray(p))
+    assert _same(_one_at_a_time(fn, u, n, p), batched)
 
 
+@pytest.mark.parametrize("method", ["rational", "normal"])
 @pytest.mark.parametrize("exact_max", [0, 1])
-def test_binominv_without_exact_terms_one_at_a_time(exact_max):
+def test_binominv_without_exact_terms_one_at_a_time(method, exact_max):
     rng = np.random.default_rng(4)
     u = _uniforms(rng, 40)
     n = rng.integers(0, 30, size=40).astype(F32)
     p = rng.uniform(0.01, 0.9, size=40).astype(F32)
 
     def f(u, n, p):
-        return binominv(u, n, p, exact_max=exact_max)
+        return binominv(u, n, p, exact_max=exact_max, method=method)
 
     batched = f(jnp.asarray(u), jnp.asarray(n), jnp.asarray(p))
     assert _same(_one_at_a_time(f, u, n, p), batched)
@@ -171,7 +177,7 @@ def test_jit_cache_keeps_the_paths_apart(branching_first):
     # An exact_max of its own, so no other test has traced these entries.
     def trace():
         return _conds(
-            jax.make_jaxpr(lambda *a: binominv(*a, exact_max=9 + branching_first))(
+            jax.make_jaxpr(lambda *a: binominv(*a, exact_max=13 + branching_first))(
                 *_SCALARS
             ).jaxpr
         )

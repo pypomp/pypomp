@@ -40,7 +40,10 @@ def test_poisson_quantile_mismatch_rate() -> None:
         print(f"Poisson lam={lam} mismatch rate: {mismatch_rate:.4%}")
 
 
-def test_binomial_quantile_mismatch_rate() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_quantile_mismatch_rate(
+    method: Literal["rational", "normal"],
+) -> None:
     from pypomp.random.binom import binominv
 
     n_samples = 100_000
@@ -54,24 +57,29 @@ def test_binomial_quantile_mismatch_rate() -> None:
         (10, 0.5),
         (10, 0.9),
         (100, 0.01),
+        (100, 0.05),
         (100, 0.5),
         (100, 0.99),
+        (1000, 0.01),
         (1000, 0.1),
         (1000, 0.5),
         (1000, 0.9),
     ]
+    tol = 0.0002 if method == "rational" else 0.0015
     for n_val, p_val in binom_params:
         exact = stats.binom.ppf(u_np, n_val, p_val)
         n_arr = jnp.full((n_samples,), n_val, dtype=jnp.float32)
         p_arr = jnp.full((n_samples,), p_val, dtype=jnp.float32)
-        fast = np.array(binominv(u_clip, n_arr, p_arr, order=2, dtype=jnp.float32))
+        fast = np.array(
+            binominv(u_clip, n_arr, p_arr, order=2, dtype=jnp.float32, method=method)
+        )
 
         mismatches = np.sum(exact != fast)
         mismatch_rate = mismatches / n_samples
-        assert mismatch_rate < 0.0015, (
-            f"Binomial n={n_val}, p={p_val} mismatch rate too high: {mismatch_rate:.4%}"
+        assert mismatch_rate < tol, (
+            f"Binomial ({method}) n={n_val}, p={p_val} mismatch rate too high: {mismatch_rate:.4%}"
         )
-        print(f"Binomial n={n_val}, p={p_val} mismatch rate: {mismatch_rate:.4%}")
+        print(f"Binomial ({method}) n={n_val}, p={p_val} mismatch rate: {mismatch_rate:.4%}")
 
 
 def test_gamma_quantile_mismatch_rate() -> None:
@@ -120,7 +128,10 @@ def test_poisson_quantile_wasserstein_distance() -> None:
         print(f"Poisson lam={lam} Wasserstein distance: {w1:.6f}")
 
 
-def test_binomial_quantile_wasserstein_distance() -> None:
+@pytest.mark.parametrize("method", ["rational", "normal"])
+def test_binomial_quantile_wasserstein_distance(
+    method: Literal["rational", "normal"],
+) -> None:
     from pypomp.random.binom import binominv
 
     n_samples = 100_000
@@ -133,13 +144,16 @@ def test_binomial_quantile_wasserstein_distance() -> None:
         (10, 0.5),
         (10, 0.9),
         (100, 0.01),
+        (100, 0.05),
         (100, 0.5),
         (100, 0.99),
         (1000, 0.001),
+        (1000, 0.01),
         (1000, 0.1),
         (1000, 0.5),
         (1000, 0.9),
     ]
+    tol = 0.0002 if method == "rational" else 0.001
     for n_val, p_val in binom_params:
         fast = np.array(
             binominv(
@@ -148,14 +162,15 @@ def test_binomial_quantile_wasserstein_distance() -> None:
                 jnp.full((n_samples,), p_val),
                 order=2,
                 dtype=jnp.float32,
+                method=method,
             )
         )
         exact = stats.binom.ppf(u, n_val, p_val)
         w1 = np.mean(np.abs(fast - exact))
-        assert w1 < 0.001, (
-            f"Binomial n={n_val}, p={p_val} Wasserstein distance too high: {w1:.6f}"
+        assert w1 < tol, (
+            f"Binomial ({method}) n={n_val}, p={p_val} Wasserstein distance too high: {w1:.6f}"
         )
-        print(f"Binomial n={n_val}, p={p_val} Wasserstein distance: {w1:.6f}")
+        print(f"Binomial ({method}) n={n_val}, p={p_val} Wasserstein distance: {w1:.6f}")
 
 
 def test_gamma_quantile_wasserstein_distance() -> None:
@@ -273,16 +288,22 @@ def test_fast_gamma_wasserstein(a: float, method: Literal["rational", "temme"]) 
     _check_sampler("Gamma", samples, stats.gamma(a), f"a={a}, method={method}")
 
 
+@pytest.mark.parametrize("method", ["rational", "normal"])
 @pytest.mark.parametrize("n, p", [(10, 0.5), (100, 0.01), (100, 0.5), (1000, 0.9)])
-def test_fast_binomial_wasserstein(n: int, p: float) -> None:
+def test_fast_binomial_wasserstein(
+    n: int, p: float, method: Literal["rational", "normal"]
+) -> None:
     """fast_binomial matches the exact binomial across n/p regimes."""
     key = jax.random.key(2026)
     samples = ppr.fast_binomial(
         key,
         jnp.full((N_SAMPLES,), n, dtype=jnp.float32),
         jnp.full((N_SAMPLES,), p, dtype=jnp.float32),
+        method=method,
     )
-    _check_sampler("Binomial", samples, stats.binom(n, p), f"n={n}, p={p}")
+    _check_sampler(
+        "Binomial", samples, stats.binom(n, p), f"n={n}, p={p}, method={method}"
+    )
 
 
 @pytest.mark.parametrize("r, p", [(1.0, 0.5), (5.0, 0.3), (20.0, 0.7)])

@@ -133,8 +133,10 @@ def test_poissoninv_one_at_a_time(method):
     lam = np.exp(rng.uniform(np.log(1e-3), np.log(1e4), size=n_pts)).astype(F32)
     lam[8:100] = rng.uniform(0, 12, size=92)
     lam[100:105] = [0, -1, 4, 4.0001, 1e-30]
+
     def fn(u_, lam_):
         return poissoninv(u_, lam_, method=method)
+
     batched = fn(jnp.asarray(u), jnp.asarray(lam))
     assert _same(_one_at_a_time(fn, u, lam), batched)
 

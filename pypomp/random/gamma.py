@@ -355,9 +355,7 @@ def _eval_u_outer_poly(
     return res
 
 
-def _log_rational_quantile(
-    x: jax.Array, alpha_base: jax.Array, dtype
-) -> jax.Array:
+def _log_rational_quantile(x: jax.Array, alpha_base: jax.Array, dtype) -> jax.Array:
     """Approximate ``log(Gamma(alpha_base, 1) / alpha_base)`` from normal ``x``."""
     inv_a = jnp.array(1.0, dtype=dtype) / alpha_base
     t = x * lax.rsqrt(alpha_base)

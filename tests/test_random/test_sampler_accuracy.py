@@ -264,9 +264,7 @@ def test_fast_poisson_wasserstein(
 
 @pytest.mark.parametrize("method", ["rational", "temme"])
 @pytest.mark.parametrize("a", [0.5, 1.0, 2.0, 10.0, 100.0])
-def test_fast_gamma_wasserstein(
-    a: float, method: Literal["rational", "temme"]
-) -> None:
+def test_fast_gamma_wasserstein(a: float, method: Literal["rational", "temme"]) -> None:
     """fast_gamma matches the exact gamma, including the a < 1 regime."""
     key = jax.random.key(2026)
     samples = ppr.fast_gamma(

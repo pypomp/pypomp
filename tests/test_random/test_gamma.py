@@ -144,7 +144,9 @@ def test_gamma_rational_base_accuracy() -> None:
             dtype=np.float64,
         )
         rel_f32 = np.max(np.abs(approx_f32 - exact) / exact)
-        assert rel_f32 < 5e-6, f"float32 max rel err too high at alpha={alpha}: {rel_f32}"
+        assert rel_f32 < 5e-6, (
+            f"float32 max rel err too high at alpha={alpha}: {rel_f32}"
+        )
 
         with jax_x64_enabled():
             x_f64 = jnp.asarray(x, dtype=jnp.float64)

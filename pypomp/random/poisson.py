@@ -159,9 +159,7 @@ def _large_giles_rat(
     sqrt_lam = lam_safe * inv_sqrt_lam
     inv_lam = inv_sqrt_lam * inv_sqrt_lam
     s = z * inv_sqrt_lam
-    s_clip = jnp.clip(
-        s, jnp.array(_S_MIN, dtype=dtype), jnp.array(_S_MAX, dtype=dtype)
-    )
+    s_clip = jnp.clip(s, jnp.array(_S_MIN, dtype=dtype), jnp.array(_S_MAX, dtype=dtype))
     inv_q = one / _horner(_GILES_Q, s_clip)
     gr = _horner(_GILES_PR, s_clip) * inv_q
     t_corr = _horner(_GILES_PT, s_clip) * inv_q
@@ -625,9 +623,7 @@ def fast_poisson(
     lam_float = lam_arr.astype(float_dtype)
     invalid = lam_float < 0.0
     is_zero = lam_float == 0.0
-    lam_pos = jnp.where(
-        invalid | is_zero, jnp.array(1.0, dtype=float_dtype), lam_float
-    )
+    lam_pos = jnp.where(invalid | is_zero, jnp.array(1.0, dtype=float_dtype), lam_float)
 
     if method == "giles":
         u_max = jnp.nextafter(
@@ -658,9 +654,7 @@ def fast_poisson(
             u_max,
         )
         q = jnp.array(1.0, dtype=float_dtype) - u
-        x = _poisson_core(
-            u, q, u, None, lam_pos, float_dtype, max_inverse_cdf_loops
-        )
+        x = _poisson_core(u, q, u, None, lam_pos, float_dtype, max_inverse_cdf_loops)
     else:
         # Draw symmetric u_sym in (-1, 1) directly so erf_inv avoids 2*u - 1
         # cancellation and u = 0.5 + 0.5*u_sym, q = 0.5 - 0.5*u_sym are centered.
@@ -673,9 +667,7 @@ def fast_poisson(
         half = jnp.array(0.5, dtype=float_dtype)
         u = half + half * u_sym
         q = half - half * u_sym
-        x = _poisson_core(
-            u, q, u, u_sym, lam_pos, float_dtype, max_inverse_cdf_loops
-        )
+        x = _poisson_core(u, q, u, u_sym, lam_pos, float_dtype, max_inverse_cdf_loops)
 
     x_int = jnp.where(is_zero, jnp.array(0, dtype=dtype), x.astype(dtype))
     return jnp.where(invalid, jnp.array(-1, dtype=dtype), x_int)

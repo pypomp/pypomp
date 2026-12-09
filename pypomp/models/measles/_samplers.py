@@ -2,7 +2,12 @@
 
 Each vectorized ``rproc`` draws all of a step's uniforms with a single PRNG call
 and feeds them through these inverse-CDF transforms, avoiding per-particle key
-splits and keeping the number of kernels per Euler step low.
+splits.
+
+:func:`euler_exits` ends in an optimization barrier, so XLA gives each class's
+exits its own GPU kernel. Without it, XLA fuses a whole Euler step into one
+kernel that, with many particles, runs at about half the speed of the split
+version on A40 and V100 GPUs. The CuTe backend treats the barrier as a no-op.
 """
 
 import jax.numpy as jnp
@@ -92,4 +97,4 @@ def multinom_exits(u0, u1, n, p0, p1):
 def euler_exits(u0, u1, n, r0, r1, dt):
     """Euler-multinomial counts leaving a class via rates r0 and r1 over one step."""
     _, p0, p1 = euler_probs(r0, r1, dt)
-    return multinom_exits(u0, u1, n, p0, p1)
+    return lax.optimization_barrier(multinom_exits(u0, u1, n, p0, p1))

@@ -368,7 +368,7 @@ def fast_multinomial(
     method : {'rational', 'normal'}, optional
         Inverse CDF algorithm to use.  ``'rational'`` (default) uses a
         bivariate rational Temme inversion; ``'normal'`` uses the Giles and
-        Beentjes (2024) normal expansion.
+        Beentjes (2024) [1]_ normal expansion.
 
     Returns
     -------

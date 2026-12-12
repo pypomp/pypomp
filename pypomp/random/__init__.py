@@ -7,13 +7,16 @@ inverse CDF methods so they can run on GPUs without incurring major warp diverge
 Exported Samplers
 -----------------
 fast_poisson
-    Approximate Poisson sampler (Giles 2016).
+    Approximate Poisson sampler: rational fit to Giles's (2016) expansion, or
+    Giles's CURAND algorithm.
 fast_binomial
-    Approximate Binomial sampler (Giles & Beentjes 2024).
+    Approximate Binomial sampler: rational fit to Temme's incomplete-beta
+    inversion, or the normal expansion of Giles & Beentjes (2024).
 fast_multinomial
     Approximate Multinomial sampler based on :func:`fast_binomial`.
 fast_gamma
-    Approximate Gamma sampler (Temme 1992).
+    Approximate Gamma sampler: rational log-quantile, or Temme's (1992)
+    expansion.
 fast_nbinomial
     Negative Binomial sampler via Gamma-Poisson mixture.
 

@@ -101,8 +101,8 @@ Where any of these is missing, the model runs on XLA.
 
 **When it is faster.**
 The kernel pays off most for models with many Euler steps per observation and with the branching samplers of ``pypomp.random`` (binomial, Poisson), whose branches the kernel takes per particle instead of computing every branch for every particle as XLA does.
-For the UK measles model (``pypomp.models.UKMeasles``, model ``001b``), advancing 1296 filters of 5000 particles over one observation interval takes about 11 ms on an A40 against 69 ms on XLA, and 3.6 ms on an RTX Pro 6000 against 10.5 ms.
-For a larger panel model on the RTX Pro 6000, :meth:`~pypomp.panel.panel.PanelPomp.pfilter` ran 4.7 times and :meth:`~pypomp.panel.panel.PanelPomp.mif` 2.7 times faster.
+For the UK measles model (``pypomp.models.UKMeasles``, model ``001b``), the process model has run roughly 3 to 6 times faster than on XLA, depending on the GPU.
+For larger panel models, :meth:`~pypomp.panel.panel.PanelPomp.pfilter` and :meth:`~pypomp.panel.panel.PanelPomp.mif` have run roughly 2 to 5 times faster.
 The work between intervals, such as normalizing the weights and deciding whether to resample, gains less, so a whole filter speeds up less than its process model.
 
 **Startup cost.**

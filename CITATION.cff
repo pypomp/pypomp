@@ -3,7 +3,7 @@ message: "If you use Pypomp in your research, please cite the paper below."
 title: "pypomp"
 abstract: "Inference for partially observed Markov process models in Python with JAX."
 type: software
-version: "1.4.1"
+version: "1.5.0"
 license: MIT
 repository-code: "https://github.com/pypomp/pypomp"
 url: "https://pypomp.readthedocs.io/"

@@ -46,9 +46,10 @@ def fast_gamma(
     With ``method="rational"`` (default), the base log-quantile
     :math:`\\ln(G_{\\alpha + k} / (\\alpha + k))` is approximated by a globally
     pole-free bivariate rational function of a standard normal variate and
-    ``1 / (alpha + k)``, folded into the single exponential with the boosts so
+    ``1 / (alpha + k)`` whose leading terms match Temme's (1992) [1]_
+    expansion, folded into the single exponential with the boosts so
     the entire sampler fuses into one GPU kernel.  With ``method="temme"``,
-    the base quantile comes from Temme's (1992) [1]_ asymptotic expansion, as in
+    the base quantile comes from Temme's asymptotic expansion, as in
     :func:`gammainv`, applied to a standard normal variate.  Results are very
     close to exact but not guaranteed to be identical to a reference sampler.
 

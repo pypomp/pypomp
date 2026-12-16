@@ -17,6 +17,12 @@ jointly fitted with ``P_r`` and ``P_T`` via trust-region nonlinear least
 squares with IRLS reweighting and a positivity barrier, and ``P_C / Q^2`` is
 then fitted by IRLS weighted linear least squares.
 
+References
+----------
+- Temme, N. M. "Asymptotic Inversion of the Incomplete Beta Function." *Journal
+  of Computational and Applied Mathematics* 41, no. 1–2 (1992): 145–57.
+  https://doi.org/10.1016/0377-0427(92)90244-R.
+
 Usage
 -----
     python tools/fit_binomial_rational.py

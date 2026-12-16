@@ -3,8 +3,8 @@ JAX implementation of the inverse Binomial CDF approximation and Binomial sample
 
 Provides two methods:
 - ``"rational"`` (default): loop-free shared-denominator bivariate rational
-  approximation to Temme's uniform incomplete-beta inversion paired with exact
-  forward/survival PMF summation for small counts.
+  approximation to Temme's (1992) uniform incomplete-beta inversion paired with
+  exact forward/survival PMF summation for small counts.
 - ``"normal"``: normal asymptotic expansion formulas Q_N0, Q_N1, Q_N2 from
   Giles and Beentjes (2024) with bottom-up exact inverse CDF summation.
 """
@@ -35,7 +35,7 @@ _BWD_MIN_LOOPS = 10
 _NP_BWD_MAX = 0.8
 
 # Parity-constrained bivariate rational fits on tau in [-2.10 + 0.80*d,
-# 2.20 + 2.20*d + 0.60*d^2] and d = 1 - 2p in [0, 1] for Temme's uniform
+# 2.20 + 2.20*d + 0.60*d^2] and d = 1 - 2p in [0, 1] for Temme's (1992) uniform
 # incomplete-beta inversion (N = n + 1, tau = z / sqrt(N*p*q)):
 #   r0(tau, d) = p + p*q * (tau + d/6*tau^2 + tau^3 * P_r(tau, d) / Q(tau, d))
 #   T(tau, d)  = P_T(tau, d) / Q(tau, d)
@@ -367,8 +367,8 @@ def fast_multinomial(
         return ``-1`` for invalid inputs.
     method : {'rational', 'normal'}, optional
         Inverse CDF algorithm to use.  ``'rational'`` (default) uses a
-        bivariate rational Temme inversion; ``'normal'`` uses the Giles and
-        Beentjes (2024) [1]_ normal expansion.
+        bivariate rational approximation to Temme's (1992) [2]_ inversion;
+        ``'normal'`` uses the Giles and Beentjes (2024) [1]_ normal expansion.
 
     Returns
     -------
@@ -387,6 +387,9 @@ def fast_multinomial(
        Inverse of the Incomplete Beta Function." In *Mathematical Software
        – ICMS 2024*, vol. 14749. Springer, 2024.
        https://doi.org/10.1007/978-3-031-64529-7_22.
+    .. [2] Temme, N. M. "Asymptotic Inversion of the Incomplete Beta
+       Function." *Journal of Computational and Applied Mathematics* 41,
+       no. 1–2 (1992): 145–57. https://doi.org/10.1016/0377-0427(92)90244-R.
     """
     if method not in ("rational", "normal"):
         raise ValueError(
@@ -456,10 +459,10 @@ def fast_binomial(
 
     Generates binomial counts with parameters ``(n, p)`` using an approximate
     inverse CDF algorithm.  With ``method="rational"`` (default), evaluates a
-    loop-free bivariate rational approximation to Temme's uniform incomplete-beta
-    inversion paired with exact forward/survival PMF summation for small counts.
-    With ``method="normal"``, uses the normal asymptotic expansion from Giles
-    and Beentjes (2024) [1]_.  Results are very close to exact but not
+    loop-free bivariate rational approximation to Temme's (1992) [2]_ uniform
+    incomplete-beta inversion paired with exact forward/survival PMF summation
+    for small counts.  With ``method="normal"``, uses the normal asymptotic
+    expansion from Giles and Beentjes (2024) [1]_.  Results are very close to exact but not
     guaranteed to be identical to a reference sampler.
 
     Parameters
@@ -498,6 +501,9 @@ def fast_binomial(
        Inverse of the Incomplete Beta Function." In *Mathematical Software
        – ICMS 2024*, vol. 14749. Springer, 2024.
        https://doi.org/10.1007/978-3-031-64529-7_22.
+    .. [2] Temme, N. M. "Asymptotic Inversion of the Incomplete Beta
+       Function." *Journal of Computational and Applied Mathematics* 41,
+       no. 1–2 (1992): 145–57. https://doi.org/10.1016/0377-0427(92)90244-R.
 
     Examples
     --------
@@ -634,8 +640,8 @@ def binominv(
     """Compute the approximate inverse binomial CDF using JAX primitives.
 
     With ``method="rational"`` (default), uses a loop-free bivariate rational
-    approximation to Temme's uniform incomplete-beta inversion paired with
-    exact forward/survival PMF summation for small counts.  With
+    approximation to Temme's (1992) [2]_ uniform incomplete-beta inversion
+    paired with exact forward/survival PMF summation for small counts.  With
     ``method="normal"``, uses the normal asymptotic expansion from Giles and
     Beentjes (2024) [1]_ with bottom-up exact summation.
 
@@ -680,6 +686,9 @@ def binominv(
        Inverse of the Incomplete Beta Function." In *Mathematical Software
        – ICMS 2024*, vol. 14749. Springer, 2024.
        https://doi.org/10.1007/978-3-031-64529-7_22.
+    .. [2] Temme, N. M. "Asymptotic Inversion of the Incomplete Beta
+       Function." *Journal of Computational and Applied Mathematics* 41,
+       no. 1–2 (1992): 145–57. https://doi.org/10.1016/0377-0427(92)90244-R.
     """
     if method not in ("rational", "normal"):
         raise ValueError(

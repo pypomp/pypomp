@@ -13,6 +13,15 @@ with degree profiles ``p_degs = (8, 7, 5, 3)`` and ``q_degs = (4, 3, 2)``
 leading asymptotic Taylor terms in ``(t, u)`` and solved with Sanathanan-Koerner
 plus IRLS weighting over ``a >= 3.0``, ``|x| <= 6.6``.
 
+References
+----------
+- Temme, N. M. "Asymptotic Inversion of Incomplete Gamma Functions."
+  *Mathematics of Computation* 58, no. 198 (1992): 755–64.
+  https://doi.org/10.2307/2153214.
+- Sanathanan, C. K., and J. Koerner. "Transfer Function Synthesis as a Ratio of
+  Two Complex Polynomials." *IEEE Transactions on Automatic Control* 8, no. 1
+  (1963): 56–58. https://doi.org/10.1109/TAC.1963.1105517.
+
 Usage
 -----
     python tools/fit_gamma_rational.py

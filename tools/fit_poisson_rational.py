@@ -18,6 +18,15 @@ where ``P_r``, ``P_T``, ``P_C`` have degree 6 and ``Q`` has degree 4 with
   extrapolation of exact incomplete-gamma inversions and fits ``P_C / Q^2``
   on the combined Chebyshev + central uniform grid via 30 IRLS minimax steps.
 
+References
+----------
+- Giles, Michael B. "Algorithm 955: Approximation of the Inverse Poisson
+  Cumulative Distribution Function." *ACM Transactions on Mathematical Software*
+  42, no. 1 (2016): 1–22. https://doi.org/10.1145/2699466.
+- Sanathanan, C. K., and J. Koerner. "Transfer Function Synthesis as a Ratio of
+  Two Complex Polynomials." *IEEE Transactions on Automatic Control* 8, no. 1
+  (1963): 56–58. https://doi.org/10.1109/TAC.1963.1105517.
+
 Usage
 -----
     python tools/fit_poisson_rational.py

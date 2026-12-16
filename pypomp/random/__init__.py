@@ -10,8 +10,8 @@ fast_poisson
     Approximate Poisson sampler: rational fit to Giles's (2016) expansion, or
     Giles's CURAND algorithm.
 fast_binomial
-    Approximate Binomial sampler: rational fit to Temme's incomplete-beta
-    inversion, or the normal expansion of Giles & Beentjes (2024).
+    Approximate Binomial sampler: rational fit to Temme's (1992)
+    incomplete-beta inversion, or the normal expansion of Giles & Beentjes (2024).
 fast_multinomial
     Approximate Multinomial sampler based on :func:`fast_binomial`.
 fast_gamma
